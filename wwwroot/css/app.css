@@ -710,7 +710,7 @@
     flex: 0 0 auto;
 }
 
-.type-equipment-types .mud-table-body .mud-button-root {
+.type-equipment-types .mud-table-body .type-equipment-name {
     font-weight: 400;
 }
 
@@ -811,7 +811,7 @@
     cursor: pointer;
 }
 
-.type-equipment-types .mud-table-body .mud-button-root {
+.type-equipment-types .mud-table-body .type-equipment-name {
     white-space: normal;
     overflow-wrap: anywhere;
     text-align: left;

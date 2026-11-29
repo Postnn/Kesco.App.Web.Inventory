@@ -35,12 +35,7 @@ else
                         </ClayColumn>
                         <ClayColumn TEntity="EquipmentType" ColumnId="2">
                             <CellTemplate>
-                                <div @onclick:stopPropagation="true">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Class="px-1 justify-start"
-                                               aria-pressed="@(IsSelected(context.Item) ? "true" : "false")" OnClick="@(() => SelectType(context.Item))">
-                                        @context.Item.MenuName
-                                    </MudButton>
-                                </div>
+                                <div class="type-equipment-name">@context.Item.MenuName</div>
                             </CellTemplate>
                         </ClayColumn>
                     </Columns>
