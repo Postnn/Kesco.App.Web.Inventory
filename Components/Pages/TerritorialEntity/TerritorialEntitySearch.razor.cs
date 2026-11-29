@@ -45,8 +45,10 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private ClayTreeView? _tree;
     private TerritorialEntityTreeSource? _source;
     private ClayTreeNode? _active;
-    private string? _gridUrl;
-    private ElementReference _gridFrame;
+    private string? _gridKey;
+    private ClayGridOptions? _gridOptions;
+    private ClayGrid<IClayGridRow>? _metadataGrid;
+    private bool _refreshRegistered;
     private string? _message;
     private string? _treeRefreshError;
     private string? _paneRefreshError;
@@ -94,7 +96,11 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_loadPending) return;
+        if (!_loadPending)
+        {
+            await EnsureRefreshRegistrationAsync();
+            return;
+        }
         _loadPending = false;
         var generation = _generation;
         if (!IsCurrent(generation)) return;
@@ -255,7 +261,9 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private void ResetNode()
     {
         _active = null;
-        _gridUrl = null;
+        _gridKey = null;
+        _gridOptions = null;
+        _metadataGrid = null;
         _phoneCodes = false;
         _paneRefreshError = null;
     }
@@ -269,17 +277,49 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         await SavePaneAsync();
     }
 
-    private void UpdateGrid(int id) => _gridUrl = Navigation.ToAbsoluteUri(TerritorialEntityRoutes.Grid(
-        _phoneCodes ? Запросы.Телефонные_коды : Запросы.Территории, id)).AbsoluteUri;
+    private void UpdateGrid(int id)
+    {
+        var query = _phoneCodes ? Запросы.Телефонные_коды : Запросы.Территории;
+        var key = $"{(int)query}:{id}";
+        if (_gridKey == key) return;
+        _gridKey = key;
+        _gridOptions = new ClayGridOptions
+        {
+            Id = _phoneCodes ? "territorial-phone-code-list" : "territorial-entity-list",
+            Dynamic = true,
+            DynamicGridId = (int)query,
+            DynamicContext = _phoneCodes
+                ? new(TerritorialEntityRoutes.PhoneListContext, "КодТерритории", id, "areaid")
+                : new(0, "Parent", id, "parent"),
+            ShowTitle = false,
+            ShowPagination = true,
+            FilterTrayExpandedByDefault = true,
+            ColumnMenuMode = ColumnMenuMode.Always,
+            SelectVisible = true,
+            ShowPrint = true,
+            ShowExcel = true,
+            FillAvailableHeight = true,
+            CompactLayout = true,
+            Breakpoint = Breakpoint.None,
+            RegisterChildRefresh = false,
+        };
+    }
 
     private Task OpenRootTerritoryAsync() => OpenNewTerritoryAsync(null);
+
+    private async Task EnsureRefreshRegistrationAsync()
+    {
+        if (_refreshRegistered || _disposed) return;
+        await JS.InvokeVoidAsync("clayFormWindow.registerRefresh", _lifetime.Token, _registrationId,
+            _reference ??= DotNetObjectReference.Create(this));
+        _refreshRegistered = true;
+    }
 
     private async Task OpenNewTerritoryAsync(int? parent)
     {
         if (!_canAddTerritory || _loading || _disposed) return;
         var generation = _generation;
-        await JS.InvokeVoidAsync("clayFormWindow.registerRefresh", _lifetime.Token, _registrationId,
-            _reference ??= DotNetObjectReference.Create(this));
+        await EnsureRefreshRegistrationAsync();
         if (_disposed || generation != _generation) return;
         var route = TerritorialEntityRoutes.TerritoryEdit(parent ?? 0, addChild: parent.HasValue);
         if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(route).AbsoluteUri,
@@ -290,8 +330,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private async Task OpenTerritoryAsync(ClayTreeNode node)
     {
         if (node.RawId is not int id || id <= 0) return;
-        await JS.InvokeVoidAsync("clayFormWindow.registerRefresh", _lifetime.Token, _registrationId,
-            _reference ??= DotNetObjectReference.Create(this));
+        await EnsureRefreshRegistrationAsync();
         if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(TerritorialEntityRoutes.TerritoryEdit(id)).AbsoluteUri,
                 "territory-form", _lifetime.Token))
             _message = "Браузер заблокировал окно территории.";
@@ -434,7 +473,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     {
         var active = _active;
         if (active?.RawId is not int id) return;
-        string? expectedUrl = null;
+        string? expectedGridKey = null;
         try
         {
             if (!TerritorialEntityRoutes.TryRoots(RootIds, Root, Parent, out var roots)) return;
@@ -451,32 +490,29 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 return;
             }
 
-            var previousUrl = _gridUrl;
+            var previousGridKey = _gridKey;
             active = _active = ToPaneNode(item);
             if (IsCity(active)) _phoneCodes = true;
             UpdateGrid(id);
             _paneRefreshError = null;
-            // A changed URL creates a new frame. Otherwise ask the current grid to reload its data.
-            if (_gridUrl is not { } url || url != previousUrl) return;
-            expectedUrl = url;
-            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", _lifetime.Token,
-                "./js/territorialEntitySearch.js");
-            if (IsCurrent(generation) && ReferenceEquals(active, _active) && _gridUrl == url)
-            {
-                if (!await module.InvokeAsync<bool>("refreshMetadataFrame", _lifetime.Token, _gridFrame, url))
-                    SetPaneRefreshError(generation, active, url);
-            }
+            if (_gridKey is not { } gridKey || gridKey != previousGridKey) return;
+            expectedGridKey = gridKey;
+            if (!IsCurrent(generation) || !ReferenceEquals(active, _active) || _gridKey != gridKey) return;
+            if (_metadataGrid is null)
+                SetPaneRefreshError(generation, active, gridKey);
+            else
+                await _metadataGrid.RefreshFromChildAsync();
         }
         catch (Exception)
         {
-            SetPaneRefreshError(generation, active, expectedUrl);
+            SetPaneRefreshError(generation, active, expectedGridKey);
         }
     }
 
-    private void SetPaneRefreshError(long generation, ClayTreeNode active, string? expectedUrl)
+    private void SetPaneRefreshError(long generation, ClayTreeNode active, string? expectedGridKey)
     {
         if (IsCurrent(generation) && ReferenceEquals(active, _active) &&
-            (expectedUrl is null || _gridUrl == expectedUrl))
+            (expectedGridKey is null || _gridKey == expectedGridKey))
             _paneRefreshError = "Не удалось обновить список и сведения о территории. Повторите обновление.";
     }
 

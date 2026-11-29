@@ -6,12 +6,12 @@
 <PageTitle>Территории и телефонные коды</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@_moving" />
 
-<div class="territorial-search-page">
 @if (ReturnMode is null)
 {
-    <InventoryMainMenu />
+    <InventoryMainMenu CurrentQueryId="@((int)Запросы.Территории)" />
 }
-<MudText Typo="Typo.h5" Class="mb-2">Территории и телефонные коды</MudText>
+<div class="inventory-list-page type-equipment-page">
+<MudText Typo="Typo.h5" Class="clay-page-title mt-2 mb-3">Территории и телефонные коды</MudText>
 @if (_loading)
 {
     <MudProgressLinear Indeterminate="true" />
@@ -26,44 +26,50 @@
 }
 @if (_treeOptions is not null && _source is not null)
 {
-    <MudGrid Spacing="2" Class="territorial-search-grid">
-        <MudItem xs="12" md="4" Class="territorial-search-tree-column">
-            <MudPaper Class="pa-2 territorial-search-tree-panel" Elevation="0">
-                <div class="d-flex align-center justify-space-between">
-                    <MudButton Variant="Variant.Text" OnClick="ResetViewAsync" FullWidth="false">Территории</MudButton>
-                    @if (_canAddTerritory)
+    <MudGrid Spacing="2" Class="type-equipment-layout">
+        <MudItem xs="12" md="6" lg="4" xl="3" Class="type-equipment-types-column" Style="min-width:0">
+            <section class="type-equipment-types" aria-label="Территории">
+                <MudPaper Class="territorial-search-tree-panel" Elevation="1">
+                    <div class="territorial-search-tree-actions">
+                        <MudButton Variant="Variant.Text" OnClick="ResetViewAsync" FullWidth="false">Территории</MudButton>
+                        <div class="d-flex align-center">
+                            @if (_canAddTerritory)
+                            {
+                                <ClayButton Icon="@Icons.Material.Filled.Add" Text="Новая территория" OnClick="OpenRootTerritoryAsync" />
+                            }
+                            <ClayButton Icon="@Icons.Material.Filled.Refresh" Text="Обновить дерево" OnClick="ReloadTreeAsync" />
+                        </div>
+                    </div>
+                    @if (_total is int count)
                     {
-                        <ClayButton Icon="@Icons.Material.Filled.Add" Text="Новая территория" OnClick="OpenRootTerritoryAsync" />
+                        <MudText Typo="Typo.body2" Class="territorial-search-tree-summary">@(count == 0 ? "Не найдено" : $"Найдено: {count}. Показано до 100 совпадений.")</MudText>
                     }
-                    <ClayButton Icon="@Icons.Material.Filled.Refresh" Text="Обновить дерево" OnClick="ReloadTreeAsync" />
-                </div>
-                @if (_total is int count)
-                {
-                    <MudText Typo="Typo.body2">@(count == 0 ? "Не найдено" : $"Найдено: {count}. Показано до 100 совпадений.")</MudText>
-                }
-                <ClayTreeView CustomStateStore="this" @ref="_tree" Options="_treeOptions" DataSource="_source" OnNodeClick="SelectNodeAsync" />
-            </MudPaper>
+                    <ClayTreeView CustomStateStore="this" @ref="_tree" Options="_treeOptions" DataSource="_source" OnNodeClick="SelectNodeAsync" />
+                </MudPaper>
+            </section>
         </MudItem>
-        <MudItem xs="12" md="8">
-            @if (_active is { } node)
+        <MudItem xs="12" md="6" lg="8" xl="9" Class="type-equipment-models-column" Style="min-width:0">
+            @if (_active is { } node && _gridOptions is not null)
             {
-                @if (IsCity(node))
-                {
-                    <MudText Typo="Typo.subtitle2">Телефонные коды в @node.Text</MudText>
-                }
-                else
-                {
-                    <MudMenu Label="@(_phoneCodes ? $"Телефонные коды в {node.Text}" : $"Территории в {node.Text}")">
-                        <MudMenuItem OnClick="@(() => ShowPhoneCodes(false))">Территории в @node.Text</MudMenuItem>
-                        <MudMenuItem OnClick="@(() => ShowPhoneCodes(true))">Телефонные коды в @node.Text</MudMenuItem>
-                    </MudMenu>
-                }
-                @if (_paneRefreshError is not null)
-                {
-                    <MudAlert Severity="Severity.Warning" Class="mb-2">@_paneRefreshError</MudAlert>
-                }
-                <iframe @key="_gridUrl" @ref="_gridFrame" title="@(_phoneCodes ? $"Телефонные коды в {node.Text}" : $"Территории в {node.Text}")" class="border-0"
-                        style="width:100%;min-height:460px" src="@_gridUrl"></iframe>
+                <section class="type-equipment-models" aria-labelledby="territorial-search-pane-heading">
+                    <div class="territorial-search-pane-heading">
+                        <MudText Typo="Typo.h5" HtmlTag="h2" id="territorial-search-pane-heading" Class="clay-page-title mt-2 mb-3">
+                            @(_phoneCodes ? $"Телефонные коды в {node.Text}" : $"Территории в {node.Text}")
+                        </MudText>
+                        @if (!IsCity(node))
+                        {
+                            <ClayMenu Icon="@Icons.Material.Filled.ArrowDropDown" Tooltip="Состав списка">
+                                <MudMenuItem OnClick="@(() => ShowPhoneCodes(false))">Территории в @node.Text</MudMenuItem>
+                                <MudMenuItem OnClick="@(() => ShowPhoneCodes(true))">Телефонные коды в @node.Text</MudMenuItem>
+                            </ClayMenu>
+                        }
+                    </div>
+                    @if (_paneRefreshError is not null)
+                    {
+                        <MudAlert Severity="Severity.Warning" Class="mb-2">@_paneRefreshError</MudAlert>
+                    }
+                    <ClayGrid @key="_gridKey" @ref="_metadataGrid" TEntity="IClayGridRow" Options="_gridOptions" />
+                </section>
             }
         </MudItem>
     </MudGrid>
