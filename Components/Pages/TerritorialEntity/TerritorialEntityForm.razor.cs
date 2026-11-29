@@ -5,9 +5,11 @@ using Clayzor.Lib.Entities;
 using Clayzor.Lib.Entities.Inventory;
 using Clayzor.Lib.Entities.TerritorialEntity;
 using Clayzor.Lib.Web.Controls.Components.Form;
+using Clayzor.Lib.Web.Controls.Components.Grid;
 using Clayzor.Lib.Web.Controls.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using MudBlazor;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.TerritorialEntity;
 
@@ -26,19 +28,36 @@ public partial class TerritorialEntityForm
     [Inject] private ClayFormWindowService WindowService { get; set; } = null!;
 
     private readonly ClayDropDownListOptions _typeOptions = new() { Label = "Тип", Required = true, DraftKey = "territory.type", Class = "territorial-field-type", AdvanceFocusOnSelection = true };
-    private readonly ClayTextBoxOptions _classificationOptions = new() { Label = "Код ОКСМ", DraftKey = "territory.oksm", Class = "territorial-field-short" };
-    private readonly ClayTextBoxOptions _nameOptions = new() { Label = "Название территории на русском языке", Required = true, MaxLength = 80, DraftKey = "territory.name" };
-    private readonly ClayTextBoxOptions _alternateNameOptions = new() { Label = "Альтернативное название территории на русском языке", MaxLength = 80, DraftKey = "territory.alternate-name" };
-    private readonly ClayTextBoxOptions _captionOptions = new() { Label = "Международное название территории на английском языке", MaxLength = 50, DraftKey = "territory.caption" };
-    private readonly ClayTextBoxOptions _alternateCaptionOptions = new() { Label = "Альтернативное международное название территории на английском языке", MaxLength = 50, DraftKey = "territory.alternate-caption" };
-    private readonly ClayTextBoxOptions _abbreviationOptions = new() { Label = "Аббревиатура", MaxLength = 4, DraftKey = "territory.abbreviation", Class = "territorial-field-short" };
-    private readonly ClayTextBoxOptions _countryOptions = new() { Label = "Тел. код страны", Required = true, MaxLength = 20, DraftKey = "territory.country-code", Class = "territorial-field-phone" };
-    private readonly ClayTextBoxOptions _directionOptions = new() { Label = "Направление", Required = true, MaxLength = 300, DraftKey = "territory.direction" };
+    private readonly ClayTextOptions _classificationOptions = new() { Label = "Код ОКСМ", DraftKey = "territory.oksm", Class = "territorial-field-short" };
+    private readonly ClayTextOptions _nameOptions = new() { Label = "Название территории на русском языке", Required = true, MaxLength = 80, DraftKey = "territory.name" };
+    private readonly ClayTextOptions _alternateNameOptions = new() { Label = "Альтернативное название территории на русском языке", MaxLength = 80, DraftKey = "territory.alternate-name" };
+    private readonly ClayTextOptions _captionOptions = new() { Label = "Международное название территории на английском языке", MaxLength = 50, DraftKey = "territory.caption" };
+    private readonly ClayTextOptions _alternateCaptionOptions = new() { Label = "Альтернативное международное название территории на английском языке", MaxLength = 50, DraftKey = "territory.alternate-caption" };
+    private readonly ClayTextOptions _abbreviationOptions = new() { Label = "Аббревиатура", MaxLength = 4, DraftKey = "territory.abbreviation", Class = "territorial-field-short" };
+    private readonly ClayTextOptions _countryOptions = new() { Label = "Тел. код страны", Required = true, MaxLength = 20, DraftKey = "territory.country-code", Class = "territorial-field-phone" };
+    private readonly ClayTextOptions _directionOptions = new() { Label = "Направление", Required = true, MaxLength = 300, DraftKey = "territory.direction" };
     private TerritorialEntityOption[] _types = [];
     private int _id;
     private bool _recordAvailable;
     private bool _treeWritePending;
-    private int _phoneListVersion;
+    private readonly ClayToolbarButtonOptions _exportButton = new() { Text = "Экспорт в 1С", Icon = Icons.Material.Filled.FileDownload };
+    private readonly ClayGridOptions _phoneGridOptions = new()
+    {
+        Id = "territory-phone-code-list",
+        Dynamic = true,
+        DynamicGridId = (int)Запросы.Телефонные_коды,
+        ShowTitle = false,
+        ShowPagination = true,
+        FilterTrayExpandedByDefault = true,
+        ColumnMenuMode = ColumnMenuMode.Always,
+        SelectVisible = true,
+        ShowPrint = true,
+        ShowExcel = true,
+        FillAvailableHeight = true,
+        CompactLayout = true,
+        Breakpoint = Breakpoint.None,
+    };
+    private ClayGrid<IClayGridRow>? _phoneGrid;
     private (int Generation, int EmployeeId, int Key, bool Editing)? _presenceContext;
     private ClayPresenceTarget? _presenceTarget;
 
@@ -58,9 +77,6 @@ public partial class TerritorialEntityForm
         }
         return _presenceTarget;
     }
-
-    private string PhoneListUrl => Navigation.ToAbsoluteUri(TerritorialEntityRoutes.Grid(Запросы.Телефонные_коды,
-        _id, TerritorialEntityRoutes.PhoneListContext)).AbsoluteUri;
 
     protected override string FormKey => "territory-form";
     protected override string EntityKey => _id > 0 ? _id.ToString(CultureInfo.InvariantCulture)
@@ -170,6 +186,9 @@ public partial class TerritorialEntityForm
     {
         _recordAvailable = true;
         _types = types;
+        _phoneGridOptions.DynamicContext = _id > 0
+            ? new(TerritorialEntityRoutes.PhoneListContext, "КодТерритории", _id, "areaid")
+            : null;
         foreach (var option in new ClayInputOptions[] { _typeOptions, _classificationOptions, _nameOptions, _alternateNameOptions,
             _captionOptions, _alternateCaptionOptions, _abbreviationOptions, _countryOptions, _directionOptions })
             option.ReadOnly = !Editable;
@@ -299,7 +318,11 @@ public partial class TerritorialEntityForm
 
     /// <summary>Перечитывает только телефонные коды после сохранения дочерней карточки.</summary>
     [JSInvokable]
-    public Task RefreshFromChildAsync() => InvokeAsync(() => { _phoneListVersion++; StateHasChanged(); });
+    public Task RefreshFromChildAsync() => InvokeAsync(async () =>
+    {
+        if (_phoneGrid is not null)
+            await _phoneGrid.RefreshFromChildAsync();
+    });
 
     /// <inheritdoc />
     public override async ValueTask DisposeAsync()
