@@ -3,16 +3,6 @@
 @inject Clayzor.Lib.DALC.DbManager Db
 
 <section class="d-flex flex-column gap-1" aria-label="@Label">
-    <MudText Typo="Typo.subtitle2" HtmlTag="h2">@Label</MudText>
-    @if (Editable)
-    {
-        @if (Kind == NumPoolKind.Employee)
-        {
-            <ClayCheckbox Label="Private" State="Private" StateChanged="@(value => PrivateChanged.InvokeAsync(value == true))" />
-        }
-        <ClaySelect @key="_selectVersion" @ref="_select" TItem="NumPoolOption" TValue="int?" DataSource="_source" Options="_selectOptions"
-                    ValueSelector="@(item => item.Id)" TextSelector="@(item => item.Name)" SelectedItemChanged="AddAsync" />
-    }
     <ClayFieldChange Changed="LinksChanged">
         <ClayGrid TEntity="NumPoolLink" Options="_options" Items="Links">
             <ColumnDefs><ClayColumnDef ColumnId="1" SqlName="Name" DisplayName="@Label" /></ColumnDefs>
@@ -42,6 +32,17 @@
             </RowActions>
         </ClayGrid>
     </ClayFieldChange>
+    @if (Editable)
+    {
+        <div class="numpool-section-add">
+            @if (Kind == NumPoolKind.Employee)
+            {
+                <ClayCheckbox Title="Private" State="Private" StateChanged="@(value => PrivateChanged.InvokeAsync(value == true))" />
+            }
+            <ClaySelect @key="_selectVersion" @ref="_select" TItem="NumPoolOption" TValue="int?" DataSource="_source" Options="_selectOptions"
+                        ValueSelector="@(item => item.Id)" TextSelector="@(item => item.Name)" SelectedItemChanged="AddAsync" />
+        </div>
+    }
 </section>
 
 @code {

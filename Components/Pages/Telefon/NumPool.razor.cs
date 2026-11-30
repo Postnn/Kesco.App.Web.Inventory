@@ -20,11 +20,11 @@ public partial class NumPool
     public sealed record FormState(NumPoolSnapshot Data, bool EmployeePrivate);
 
     private static readonly ClayToolbarButtonOptions SaveButton = new() { Text = "Сохранить", Icon = Icons.Material.Filled.Save };
-    private readonly ClayTextBoxOptions _number = new() { Label = "Номер ТфОП", Required = true, MaxLength = 20, DraftKey = "numpool.number" };
+    private readonly ClayTextOptions _number = new() { Label = "Номер ТфОП", Required = true, MaxLength = 20, DraftKey = "numpool.number" };
     private readonly ClaySelectOptions _capacity = new() { Label = "Номерная ёмкость", Required = true, AutoSelectSingle = true, MaxItems = 100, DraftKey = "numpool.capacity", AdvanceFocusOnSelection = true };
-    private readonly ClayTextBoxOptions _incomingFor = new() { Label = "Входящий для", MaxLength = 300, DraftKey = "numpool.for" };
-    private readonly ClayTextBoxOptions _incomingTo = new() { Label = "Входящий на", MaxLength = 50, DraftKey = "numpool.to" };
-    private readonly ClayNumberOptions _control = new() { Label = "Контроль", Required = true, Min = 0, Max = 255, DraftKey = "numpool.control" };
+    private readonly ClayTextOptions _incomingFor = new() { Label = "Входящий для", MaxLength = 300, DraftKey = "numpool.for" };
+    private readonly ClayTextOptions _incomingTo = new() { Label = "Входящий на", MaxLength = 50, DraftKey = "numpool.to" };
+    private readonly ClayNumberOptions _control = new() { Label = "Контроль", Required = true, Min = 0, Max = 255, Class = "numpool-control", DraftKey = "numpool.control" };
     private readonly ClayTextAreaOptions _notes = new() { Label = "Примечания", Lines = 2, MaxLength = 300, DraftKey = "numpool.notes" };
     private NumPoolSelectDataSource _capacities = null!;
     private NumPoolSnapshot? _saved;
