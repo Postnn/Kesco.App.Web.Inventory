@@ -51,7 +51,7 @@
         {
             var baseline = AcceptedDraftBaseline;
             <ClayEditorFocusScope @key="RouteKey" Label="Поля телефонного кода" Ready="@(Editable && CanCommitPhone)" AdvanceOnEnter="true">
-                <div class="d-flex flex-column gap-2" data-draft-scope="main" inert="@DraftInputSuppressed">
+                <div class="d-flex flex-column gap-2 territorial-form-fields" data-draft-scope="main" inert="@DraftInputSuppressed">
                     <ClayFieldChange Changed="@(Editable && !_territoryOptions.ReadOnly && !_territoryOptions.Disabled && baseline is not null && draft.TerritoryId != baseline.TerritoryId)"
                                      WatchLookupRaw="@(Editable && baseline is not null)">
                         <ClaySelect TItem="TerritorialEntityLookup" TValue="int?" DataSource="_territorySource"
@@ -69,10 +69,10 @@
                     }
                     <ClayFieldChange Changed="@(Editable && !_codeOptions.ReadOnly && !_codeOptions.Disabled && baseline is not null && draft.Code != baseline.Code)"
                                      RawBaseline="@(Editable ? baseline?.Code : null)">
-                        <ClayTextBox Options="_codeOptions" Value="@draft.Code" ValueChanged="@(value => UpdateDraftAsync(Draft! with { Code = value ?? "" }))" />
+                        <ClayText Options="_codeOptions" Value="@draft.Code" ValueChanged="@(value => UpdateDraftAsync(Draft! with { Code = value ?? "" }))" />
                     </ClayFieldChange>
                     <ClayFieldChange Changed="@(Editable && !_lengthOptions.ReadOnly && !_lengthOptions.Disabled && baseline is not null && AreaLengthChanged(baseline.Length, draft.Length))">
-                        <ClayTextBox Options="_lengthOptions" Value="@draft.Length" ValueChanged="@(value => UpdateDraftAsync(Draft! with { Length = value }))" />
+                        <ClayText Options="_lengthOptions" Value="@draft.Length" ValueChanged="@(value => UpdateDraftAsync(Draft! with { Length = value }))" />
                     </ClayFieldChange>
                     <ClayFieldChange Changed="@(Editable && !_typeOptions.ReadOnly && !_typeOptions.Disabled && baseline is not null && draft.TypeId != baseline.TypeId)">
                         <ClayDropDownList TItem="TerritorialEntityOption" TValue="int?" Options="_typeOptions" Items="_types"
@@ -81,7 +81,7 @@
                     </ClayFieldChange>
                     <ClayFieldChange Changed="@(Editable && !_commentOptions.ReadOnly && !_commentOptions.Disabled && baseline is not null && draft.Comment != baseline.Comment)"
                                      RawBaseline="@(Editable && baseline is not null ? baseline.Comment ?? string.Empty : null)">
-                        <ClayTextBox Options="_commentOptions" Value="@draft.Comment" ValueChanged="@(value => UpdateDraftAsync(Draft! with { Comment = value ?? "" }))" />
+                        <ClayText Options="_commentOptions" Value="@draft.Comment" ValueChanged="@(value => UpdateDraftAsync(Draft! with { Comment = value ?? "" }))" />
                     </ClayFieldChange>
                 </div>
             </ClayEditorFocusScope>

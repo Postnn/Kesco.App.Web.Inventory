@@ -36,10 +36,10 @@ public partial class PhoneCodeEntityForm
     [Inject] private ClaySelectAdvancedSearchService TerritorySearch { get; set; } = null!;
 
     private readonly ClaySelectOptions _territoryOptions = new() { Label = "Территория", Required = true, AutoSelectSingle = true, AlwaysShowAdvancedSearch = true, DraftKey = "phone-code.territory", AdvanceFocusOnSelection = true };
-    private readonly ClayTextBoxOptions _codeOptions = new() { Label = "Телефонный код", Required = true, MaxLength = 20, DraftKey = "phone-code.code" };
-    private readonly ClayTextBoxOptions _lengthOptions = new() { Label = "Длина кода области", Required = true, DraftKey = "phone-code.length" };
-    private readonly ClayDropDownListOptions _typeOptions = new() { Label = "Тип телефонной связи", Required = true, DraftKey = "phone-code.type", AdvanceFocusOnSelection = true };
-    private readonly ClayTextBoxOptions _commentOptions = new() { Label = "Комментарий", MaxLength = 100, DraftKey = "phone-code.comment" };
+    private readonly ClayTextOptions _codeOptions = new() { Label = "Телефонный код", Required = true, MaxLength = 20, DraftKey = "phone-code.code", Class = "territorial-field-phone" };
+    private readonly ClayTextOptions _lengthOptions = new() { Label = "Длина кода области", Required = true, DraftKey = "phone-code.length", Class = "territorial-field-phone" };
+    private readonly ClayDropDownListOptions _typeOptions = new() { Label = "Тип телефонной связи", Required = true, DraftKey = "phone-code.type", Class = "territorial-field-type", AdvanceFocusOnSelection = true };
+    private readonly ClayTextOptions _commentOptions = new() { Label = "Комментарий", MaxLength = 100, DraftKey = "phone-code.comment" };
     private TerritorialEntitySelectDataSource _territorySource = null!;
     private TerritorialEntityOption[] _types = [];
     private PhoneCodeEntityRecord? _original;
