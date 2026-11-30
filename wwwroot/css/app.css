@@ -646,6 +646,21 @@
     position: relative;
 }
 
+.mud-layout:has(.clay-entity-form-layout) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+}
+
+.mud-main-content:has(.clay-entity-form-layout) {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
 .mud-layout:has(.inventory-list-page) {
     display: flex;
     flex-direction: column;
@@ -778,9 +793,22 @@
     flex-direction: column;
 }
 
+.clay-entity-form-content:has(> .territorial-phone-grid) > [data-clay-edit-scope] {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+@media (max-width: 600px) {
+    .clay-entity-form-content:has(> .territorial-phone-grid) > [data-clay-edit-scope] {
+        flex: 0 0 auto;
+        overflow: visible;
+    }
+}
+
 .territorial-phone-grid {
     display: flex;
-    flex: 1 1 auto;
+    flex: 0 0 320px;
     flex-direction: column;
     width: 100%;
     max-width: 100%;
