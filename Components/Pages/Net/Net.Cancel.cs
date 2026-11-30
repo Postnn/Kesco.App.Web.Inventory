@@ -25,6 +25,12 @@ public partial class Net
             await CloseAsync();
     }
 
+    private async Task RefreshAsync()
+    {
+        if (!_disposed)
+            await PrepareNetExitAsync(_pageCts.Token, refresh: true);
+    }
+
     private async Task BeforeInternalNavigationAsync(LocationChangingContext context)
     {
         if (_disposed) return;
@@ -39,16 +45,16 @@ public partial class Net
             context.PreventNavigation();
     }
 
-    private async Task<bool> PrepareNetExitAsync(CancellationToken token)
+    private async Task<bool> PrepareNetExitAsync(CancellationToken token, bool refresh = false)
     {
         if (_disposed || _loading || _saving || _poeRunning || _inspectingOperation || token.IsCancellationRequested)
             return false;
 
-        if (_netDraftClosed) return true;
+        if (_netDraftClosed) return !refresh;
         if (_pendingNetClose is { } pending)
-            return await CloseNetDraftAsync(pending.Context, pending.Revision, token);
+            return !refresh && await CloseNetDraftAsync(pending.Context, pending.Revision, token);
         if (_operationContext is not { } context || !IsCurrentInput(context))
-            return !IsModified;
+            return !refresh && !IsModified;
 
         var registration = context.Registration;
         var id = context.PortId;
@@ -67,21 +73,41 @@ public partial class Net
             finally { context.InputGate.Release(); }
             if (!Current()) return false;
             if (!HasUnacceptedNetInput(context) && !scope.HasRaw)
-                return await CloseNetDraftAsync(context, scope.Revision, token);
-
-            var dialog = await DialogService.ShowAsync<ClayEditorCancelDialog>("Отмена изменений",
-                new DialogParameters(), new DialogOptions
-                { CloseButton = true, CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small });
-            DialogResult? result;
-            try { result = await dialog.Result.WaitAsync(token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                dialog.Close(DialogResult.Cancel());
-                return false;
+                if (refresh)
+                {
+                    await LoadCurrentAsync(id);
+                    return false;
+                }
+                return await CloseNetDraftAsync(context, scope.Revision, token);
             }
 
-            if (!Current() || result is not { Canceled: false, Data: ClayEditorCancelChoice choice } ||
-                choice == ClayEditorCancelChoice.Continue)
+            ClayEditorCancelChoice choice;
+            if (refresh)
+            {
+                choice = await ConfirmAsync("Обновление", "Отменить несохранённые изменения и загрузить запись повторно?")
+                    ? ClayEditorCancelChoice.ResetAndStay
+                    : ClayEditorCancelChoice.Continue;
+            }
+            else
+            {
+                var dialog = await DialogService.ShowAsync<ClayEditorCancelDialog>("Отмена изменений",
+                    new DialogParameters(), new DialogOptions
+                    { CloseButton = true, CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small });
+                DialogResult? result;
+                try { result = await dialog.Result.WaitAsync(token); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    dialog.Close(DialogResult.Cancel());
+                    return false;
+                }
+
+                if (result is not { Canceled: false, Data: ClayEditorCancelChoice selected })
+                    return false;
+                choice = selected;
+            }
+
+            if (!Current() || choice == ClayEditorCancelChoice.Continue)
                 return false;
 
             if (choice == ClayEditorCancelChoice.ResetAndStay)
@@ -124,7 +150,9 @@ public partial class Net
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
         catch (Exception error) when (IsOperationStateError(error) || error is SqlException or TimeoutException)
         {
-            if (Current()) _validationMessage = "Не удалось завершить отмену. Черновик сохранён.";
+            if (Current()) _validationMessage = refresh
+                ? "Не удалось обновить запись. Черновик сохранён."
+                : "Не удалось завершить отмену. Черновик сохранён.";
             return false;
         }
         finally

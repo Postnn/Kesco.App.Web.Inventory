@@ -15,6 +15,7 @@
         <ClayToolbar>
             <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || _poeRunning || !_loaded || CurrentUser is null || RequiresReconciliation || OperationBlocked || InputBlocked)" OnClick="@(() => SaveAsync(true))" />
             <ClayToolbarButton Options="_applyOptions" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
+            <ClayToolbarButton Options="_refreshOptions" Disabled="@(_loading || _saving || _poeRunning || !_loaded || CurrentUser is null || _inspectingOperation)" OnClick="RefreshAsync" />
             @if (_model?.Poe == 1)
             {
                 <ClayToolbarButton Options="_poeOptions" Disabled="@(_loading || _saving || _poeRunning || CurrentUser is null || OperationBlocked || RawInputBlocked)" OnClick="RestartPoeAsync" />
@@ -130,10 +131,9 @@
             }
             <div @key="_inputViewRevision" data-draft-scope="@NetInputScope" inert="@(_cancellingInput || _pendingNetClose is not null || _netDraftClosed)">
             <ClayEditorFocusScope @key="_model.Id" Label="Поля порта локальной сети" Ready="@NetFocusReady" AdvanceOnEnter="true">
-            <MudGrid Spacing="2">
-                <MudItem xs="12" md="6">
-                    <div class="equipment-ins-row">
-                        <span class="equipment-ins-label">Розетка:</span>
+            <MudGrid Spacing="2" Class="net-form-grid">
+                <MudItem xs="12" md="6" Class="equipment-ins-fields">
+                    <div class="equipment-ins-description">
                         <div>
                             <ClayFieldChange Changed="@(baseline is not null && _model.SocketId != baseline.SocketId)" WatchLookupRaw="@(baseline is not null)">
                             <ClaySelect TItem="NetSocketLookup" TValue="int?"
@@ -150,8 +150,7 @@
                             }
                         </div>
                     </div>
-                    <div class="equipment-ins-row equipment-ins-row-top">
-                        <span class="equipment-ins-label">Подключено:</span>
+                    <div class="equipment-ins-description">
                         <div>
                             <ClayFieldChange Changed="@(baseline is not null && _model.Connected != baseline.Connected)" RawBaseline="@baseline?.Connected">
                                 <ClayTextArea @bind-Value="_model.Connected" Options="_connectedOptions" />
@@ -168,8 +167,7 @@
                             }
                         </div>
                     </div>
-                    <div class="equipment-ins-row equipment-ins-row-top">
-                        <span class="equipment-ins-label">Примечание:</span>
+                    <div class="equipment-ins-description">
                         <div>
                             <ClayFieldChange Changed="@(baseline is not null && _model.Description != baseline.Description)" RawBaseline="@baseline?.Description">
                                 <ClayTextArea @bind-Value="_model.Description" Options="_descriptionOptions" />
@@ -192,8 +190,7 @@
                     }
                 </MudItem>
                 <MudItem xs="12" md="6" Class="equipment-ins-fields">
-                    <div class="equipment-ins-row">
-                        <span class="equipment-ins-label">Сотрудник:</span>
+                    <div class="equipment-ins-description">
                         <ClayFieldChange Changed="@(baseline is not null && _model.EmployeeId != baseline.EmployeeId)" WatchLookupRaw="@(baseline is not null)">
                         <ClaySelect TItem="Employee" TValue="int?"
                                     DataSource="EmployeeSource"
@@ -208,8 +205,7 @@
                     {
                         <MudAlert Severity="Severity.Error">Компания сотрудника: @CompanyMismatchName</MudAlert>
                     }
-                    <div class="equipment-ins-row">
-                        <span class="equipment-ins-label">Заказчик:</span>
+                    <div class="equipment-ins-description">
                         <ClayFieldChange Changed="@(baseline is not null && _model.PersonCustomerId != baseline.CustomerId)" WatchLookupRaw="@(baseline is not null)">
                         <ClaySelect TItem="PersonLookup" TValue="int?"
                                     DataSource="CustomerSource"
@@ -222,8 +218,7 @@
                     </div>
                     @if (ShowSwitch)
                     {
-                        <div class="equipment-ins-row" data-testid="net-switch-row">
-                            <span class="equipment-ins-label">Переключить на:</span>
+                        <div class="equipment-ins-description" data-testid="net-switch-row">
                             <ClayFieldChange Changed="@(baseline is not null && _switchToId != baseline.SwitchToId)">
                             <ClayDropDownList TItem="LocalNetworkNeighborPort" TValue="int?"
                                               Items="_switchPorts"
@@ -236,8 +231,7 @@
                     }
                     @if (ShowExchange)
                     {
-                        <div class="equipment-ins-row" data-testid="net-exchange-row">
-                            <span class="equipment-ins-label">Обменять с:</span>
+                        <div class="equipment-ins-description" data-testid="net-exchange-row">
                             <ClayFieldChange Changed="@(baseline is not null && _exchangeWithId != baseline.ExchangeWithId)">
                             <ClayDropDownList TItem="LocalNetworkNeighborPort" TValue="int?"
                                               Items="_exchangePorts"

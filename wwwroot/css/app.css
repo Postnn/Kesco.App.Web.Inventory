@@ -87,6 +87,10 @@
     gap: 6px;
 }
 
+.net-form-grid {
+    max-inline-size: 56rem;
+}
+
 .equipment-ins-row {
     display: grid;
     grid-template-columns: 140px minmax(0, 1fr);

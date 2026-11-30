@@ -17,21 +17,22 @@ public partial class Net : IAsyncDisposable
 {
     private readonly CancellationTokenSource _pageCts = new();
     private readonly ClayEntityFormOptions _entityFormOptions = new() { Class = "net-form", MaxWidth = "100%" };
-    private readonly ClaySelectOptions _socketOptions = new() { AutoSelectSingle = true, DraftKey = "net.socket", AdvanceFocusOnSelection = true };
-    private readonly ClaySelectOptions _employeeOptions = new() { AutoSelectSingle = true, DraftKey = "net.employee", AdvanceFocusOnSelection = true };
+    private readonly ClaySelectOptions _socketOptions = new() { Label = "Розетка", AutoSelectSingle = true, DraftKey = "net.socket", AdvanceFocusOnSelection = true };
+    private readonly ClaySelectOptions _employeeOptions = new() { Label = "Сотрудник", AutoSelectSingle = true, DraftKey = "net.employee", AdvanceFocusOnSelection = true };
     private readonly ClaySelectOptions _customerOptions = new()
     {
+        Label = "Заказчик",
         AutoSelectSingle = true,
         Required = true,
         RequiredError = "Не выбран заказчик.",
         DraftKey = "net.customer",
         AdvanceFocusOnSelection = true,
     };
-    private readonly ClayTextAreaOptions _connectedOptions = new() { Lines = 4, DraftKey = "net.connected" };
-    private readonly ClayTextAreaOptions _descriptionOptions = new() { Lines = 4, DraftKey = "net.description" };
+    private readonly ClayTextAreaOptions _connectedOptions = new() { Label = "Подключено", Lines = 4, DraftKey = "net.connected" };
+    private readonly ClayTextAreaOptions _descriptionOptions = new() { Label = "Примечание", Lines = 4, DraftKey = "net.description" };
     private readonly ClayDatePickerOptions _dateOptions = new() { DraftKey = "net.return-date" };
-    private readonly ClayDropDownListOptions _switchOptions = new() { DraftKey = "net.switch" };
-    private readonly ClayDropDownListOptions _exchangeOptions = new() { DraftKey = "net.exchange" };
+    private readonly ClayDropDownListOptions _switchOptions = new() { Label = "Переключить на", DraftKey = "net.switch" };
+    private readonly ClayDropDownListOptions _exchangeOptions = new() { Label = "Обменять с", DraftKey = "net.exchange" };
     private readonly ClayToolbarButtonOptions _okOptions = new()
     {
         Text = "ОК",
@@ -40,6 +41,7 @@ public partial class Net : IAsyncDisposable
         Variant = Variant.Filled,
     };
     private readonly ClayToolbarButtonOptions _applyOptions = new() { Text = "Применить", Icon = Icons.Material.Filled.Save };
+    private readonly ClayToolbarButtonOptions _refreshOptions = new() { Text = "Обновить", Icon = Icons.Material.Filled.Refresh, Title = "Перечитать порт" };
     private readonly ClayToolbarButtonOptions _cancelOptions = new() { Text = "Отмена", Icon = Icons.Material.Filled.Close };
     private readonly ClayToolbarButtonOptions _retryOptions = new() { Text = "Повторить", Icon = Icons.Material.Filled.Refresh };
     private readonly ClayToolbarButtonOptions _poeOptions = new()
