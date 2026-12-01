@@ -18,6 +18,7 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
     private readonly ClayEntityFormOptions _entityFormOptions = new() { Class = "model-equipment-form" };
     private readonly ClaySelectOptions _typeOptions = new()
     {
+        Label = "Тип оборудования", LabelPlacement = ClayLabelPlacement.Left,
         DraftKey = "model.type", AdvanceFocusOnSelection = true,
         Required = true,
         RequiredError = "Выберите тип оборудования",
@@ -27,23 +28,28 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
     };
     private readonly ClaySelectOptions _resourceOptions = new()
     {
+        Label = "Ресурс", LabelPlacement = ClayLabelPlacement.Left,
         DraftKey = "model.resource", AdvanceFocusOnSelection = true,
         AutoSelectSingle = true,
         AlwaysShowAdvancedSearch = true,
         Placeholder = "Выберите название ресурса",
         CreateItemText = "Создать ресурс",
     };
-    private readonly ClayTextBoxOptions _modelNameOptions = new() { DraftKey = "model.name", Required = true, RequiredError = "Укажите модель", MaxLength = 100 };
-    private readonly ClayTextBoxOptions _partNumberOptions = new() { DraftKey = "model.pn", MaxLength = 50 };
-    private readonly ClayTextBoxOptions _cpuOptions = new() { DraftKey = "model.cpu", MaxLength = 50 };
+    private readonly ClayTextBoxOptions _modelNameOptions = new() { Label = "Модель", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "model.name", Required = true, RequiredError = "Укажите модель", MaxLength = 100 };
+    private readonly ClayTextBoxOptions _partNumberOptions = new() { Label = "PN", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "model.pn", MaxLength = 50 };
+    private readonly ClayTextBoxOptions _cpuOptions = new() { Label = "CPU", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "model.cpu", MaxLength = 50 };
     private readonly ClayTextBoxOptions _networkNameOptions = new() { DraftKey = "model.net-name", MaxLength = 50 };
-    private readonly ClayTextBoxOptions _lifeTimeOptions = new() { DraftKey = "model.lifetime", MaxLength = 50 };
-    private readonly ClayTextAreaOptions _driverOptions = new() { DraftKey = "model.driver", MaxLength = 300, Lines = 3 };
-    private readonly ClayTextAreaOptions _descriptionOptions = new() { DraftKey = "model.notes", MaxLength = 300, Lines = 2 };
-    private readonly ClayNumberOptions _monitorSizeOptions = new() { DraftKey = "model.monitor", Precision = 1, Min = 0, Step = 0.1m };
-    private readonly ClayNumberOptions _memoryBanksOptions = new() { DraftKey = "model.memory-banks", Precision = 0, Min = 0 };
+    private readonly ClayTextBoxOptions _lifeTimeOptions = new() { Label = "Срок службы", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "model.lifetime", MaxLength = 50 };
+    private readonly ClayTextAreaOptions _driverOptions = new() { Label = "Драйвер", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "model.driver", MaxLength = 300, Lines = 3 };
+    private readonly ClayTextAreaOptions _descriptionOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "model.notes", MaxLength = 300, Lines = 2 };
+    private readonly ClayNumberOptions _monitorSizeOptions = new() { Label = "Размер монитора", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "model.monitor", Precision = 1, Min = 0, Step = 0.1m };
+    private readonly ClayNumberOptions _memoryBanksOptions = new() { Label = "кол-во банков", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "model.memory-banks", Precision = 0, Min = 0 };
     private readonly ClayDropDownListOptions _networkSelectOptions = new() { DraftKey = "model.net" };
     private readonly ClayDropDownListOptions _memoryTypeOptions = new() { DraftKey = "model.memory-type" };
+    private readonly ClayFieldOptions _multimediaFieldOptions = new() { Label = "Мультимедиа", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _networkFieldOptions = new() { Label = "Net", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _memoryFieldOptions = new() { Label = "Тип памяти", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _phoneTemplateFieldOptions = new() { Label = "Шаблон телефона", Placement = ClayLabelPlacement.Left };
     private readonly ClayToolbarButtonOptions _okOptions = new()
     {
         Text = "OK",
