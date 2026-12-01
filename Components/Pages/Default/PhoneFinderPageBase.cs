@@ -1,8 +1,10 @@
 using Clayzor.Lib.DALC;
 using Clayzor.Lib.Entities.Inventory;
 using Clayzor.Lib.Web.Controls.Components.Filter;
+using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Components.Grid;
 using Dapper;
+using MudBlazor;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
@@ -47,6 +49,9 @@ public abstract class PhoneFinderPageBase<TRow, TKey> : ComponentBase, IDisposab
     private bool IsModernReturn => ReturnMode == "1" && LegacyMode is null && Guid.TryParseExact(RequestId, "N", out _) &&
         string.Equals(ReturnOrigin, new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
     protected ClayGridOptions Options { get; private set; } = null!;
+    protected ClayToolbarButtonOptions CancelOptions { get; } = new() { Text = "Отмена", Icon = Icons.Material.Filled.Close, Title = "Закрыть окно выбора" };
+    protected ClayToolbarButtonOptions RetryOptions { get; } = new() { Text = "Повторить", Icon = Icons.Material.Filled.Refresh, Title = "Повторить загрузку" };
+    protected ClayToolbarButtonOptions ChooseOptions { get; } = new() { Text = "Выбрать", Icon = Icons.Material.Filled.Check, Title = "Вернуть выбранную запись" };
     protected abstract string GridId { get; }
     protected abstract string Title { get; }
     protected abstract string DefaultOrder { get; }
@@ -87,6 +92,7 @@ public abstract class PhoneFinderPageBase<TRow, TKey> : ComponentBase, IDisposab
             ColumnMenuMode = ColumnMenuMode.Always,
             ShowAddButton = false,
             CompactLayout = true,
+            FillAvailableHeight = true,
         };
         _query = new() { PageSize = DefaultPageSize, SearchText = Search };
     }

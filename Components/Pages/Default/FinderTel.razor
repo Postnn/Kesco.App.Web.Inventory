@@ -4,17 +4,17 @@
 @inherits PhoneFinderPageBase<FinderTelRow, int>
 
 <PageTitle>@Title</PageTitle>
-<div class="phone-finder">
+<div class="inventory-list-page phone-finder">
     @if (ReturnMode is not null)
     {
-        <MudButton Variant="Variant.Outlined" OnClick="CloseAsync" Class="mb-2">Отмена</MudButton>
+        <ClayToolbar><ClayToolbarButton Options="CancelOptions" OnClick="CloseAsync" /></ClayToolbar>
     }
     @if (ReturnMessage is not null) { <MudAlert Severity="Severity.Info" Class="mb-2">@ReturnMessage</MudAlert> }
     @if (Error is not null)
     {
         <MudAlert Severity="Severity.Warning" Class="mb-2">
             @Error
-            @if (CanRetry) { <MudButton OnClick="RetryAsync">Повторить</MudButton> }
+            @if (CanRetry) { <ClayToolbarButton Options="RetryOptions" OnClick="RetryAsync" /> }
         </MudAlert>
     }
     <ClayGrid @key="Options" TEntity="FinderTelRow" Options="Options" Items="Rows" Loading="Loading" TotalCount="Total"
@@ -43,7 +43,7 @@
             <ClayColumn TEntity="FinderTelRow" ColumnId="5" TextSelector="@(row => row.ConnectionEquipmentId?.ToString())" />
         </Columns>
         <RowActions Context="row">
-            <MudButton Size="Size.Small" Disabled="@(!CanChoose)" OnClick="@(() => ChooseAsync(row))">Выбрать</MudButton>
+            <ClayToolbarButton Options="ChooseOptions" Disabled="@(!CanChoose)" OnClick="@(() => ChooseAsync(row))" />
         </RowActions>
     </ClayGrid>
 </div>
