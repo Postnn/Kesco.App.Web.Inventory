@@ -152,7 +152,7 @@
                         }
                         else if (EquipmentUrl(ups.UpsEquipmentId) is string upsUrl)
                         {
-                            <a href="@upsUrl" target="_blank" rel="noopener">@ups.EquipmentName</a>
+                            <a href="@upsUrl" @onclick="@(() => OpenWindowAsync(upsUrl, $"equipment-form:{ups.UpsEquipmentId}"))" @onclick:preventDefault>@ups.EquipmentName</a>
                         }
                         else
                         {
@@ -167,22 +167,14 @@
                 @{ var baseline = MainFieldChangeBaseline; }
                 <div class="equipment-form-fields">
                     <div class="equipment-form-pair equipment-form-writeoff-row">
-                        <span class="equipment-form-label">SN:</span>
                         <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.SerialNumber != _model.SerialNumber)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.SerialNumber ?? string.Empty : null)">
                             <ClayTextBox @bind-Value="_model.SerialNumber" Options="_snOptions" />
                         </ClayFieldChange>
-                        <span class="equipment-form-label">Списано:</span>
-                        <div class="equipment-form-writeoff">
-                            <div class="equipment-form-writeoff-date">
-                                <ClayFieldChange Changed="@(baseline is not null && baseline.WriteOffDate != _writeOffDate)"
-                                                 RawBaseline="@(baseline is null ? null : baseline.WriteOffDate?.ToString(_writeOffDateOptions.DateFormat) ?? string.Empty)">
-                                    <ClayDatePicker @bind-Value="_writeOffDate" Options="_writeOffDateOptions" />
-                                </ClayFieldChange>
-                            </div>
-                            <ClayFieldChange Changed="@(baseline is not null && baseline.WriteOffTime != _writeOffTime)">
-                                <ClayTime @bind-Value="_writeOffTime" Options="_writeOffTimeOptions" />
-                            </ClayFieldChange>
-                            <span class="equipment-form-label">№</span>
+                        <ClayDateTime @bind-Date="_writeOffDate" @bind-Time="_writeOffTime" Options="_writeOffOptions"
+                                      DateModified="@(baseline is not null && baseline.WriteOffDate != _writeOffDate)"
+                                      TimeModified="@(baseline is not null && baseline.WriteOffTime != _writeOffTime)"
+                                      DateRawBaseline="@(baseline is null ? null : baseline.WriteOffDate?.ToString(_writeOffOptions.DateFormat) ?? string.Empty)">
+                            <span class="equipment-form-inline-label">№</span>
                             <div class="equipment-form-writeoff-document">
                                 <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.DocumentWriteOffId != _model.DocumentWriteOffId)" WatchLookupRaw="@(baseline is not null)">
                                     <ClaySelect TItem="DocumentLookup" TValue="int?"
@@ -193,7 +185,7 @@
                                                 Options="_writeOffDocumentOptions" />
                                 </ClayFieldChange>
                             </div>
-                        </div>
+                        </ClayDateTime>
                         @if (_model.DocumentWriteOffId is null && _writeOffActs.Count > 0)
                         {
                             <div class="equipment-writeoff-acts">
@@ -202,7 +194,6 @@
                         }
                     </div>
                     <div class="equipment-form-pair">
-                        <span class="equipment-form-label">Тип:</span>
                         <div>
                             <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.EquipmentTypeId != _model.EquipmentTypeId)" WatchLookupRaw="@(baseline is not null)">
                                 <ClaySelect TItem="EquipmentType" TValue="int?"
@@ -216,11 +207,12 @@
                                             Cleared="OnTypeClearConfirmed"
                                             Options="_typeOptions" />
                             </ClayFieldChange>
-                            <ClayCheckbox State="_sortTypesByName" StateChanged="OnTypeSortChanged"
-                                          Label="сортировать типы в списке по алфавиту" />
+                            <div class="equipment-form-field-content">
+                                <ClayCheckbox State="_sortTypesByName" StateChanged="OnTypeSortChanged"
+                                              Label="сортировать типы в списке по алфавиту" />
+                            </div>
                         </div>
-                        <span class="equipment-form-label">Модель:</span>
-                        <div>
+                        <div class="equipment-form-model-field">
                             <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.ModelId != _model.ModelId)" WatchLookupRaw="@(baseline is not null)">
                                 <ClaySelect TItem="EquipmentModel" TValue="int?"
                                             DataSource="ModelSource"
@@ -282,8 +274,8 @@
                     </div>
                     @if (ShowPhones)
                     {
-                        <div class="equipment-form-single">
-                            <span class="equipment-form-label">Телефонный номер:</span>
+                        <div class="equipment-form-single equipment-phone-relation">
+                            <ClayField Options="_phonesFieldOptions">
                             <div class="equipment-phone-editor">
                                 @if (_phones.Count > 0)
                                 {
@@ -306,7 +298,7 @@
                                                 <CellTemplate>
                                                     @RenderLink(PhoneUrl(context.Item.PhoneId),
                                                         context.Item.Description + (context.Item.IsDefault ? " (основной на аппарате)" : string.Empty),
-                                                        PhoneChangedTooltip(context.Item))
+                                                        PhoneChangedTooltip(context.Item), $"tel-form:{context.Item.PhoneId}")
                                                 </CellTemplate>
                                             </ClayColumn>
                                             @if (_phones.Any(item => item.ConnectionEquipmentId is > 0))
@@ -316,7 +308,7 @@
                                                         @if (context.Item.ConnectionEquipmentId is > 0)
                                                         {
                                                             @RenderLink(EquipmentUrl(context.Item.ConnectionEquipmentId), $"#{context.Item.ConnectionEquipmentId}",
-                                                                "Оборудование подключения. Нажмите, чтобы открыть.")
+                                                                "Оборудование подключения. Нажмите, чтобы открыть.", $"equipment-form:{context.Item.ConnectionEquipmentId}")
                                                         }
                                                     </CellTemplate>
                                                 </ClayColumn>
@@ -356,52 +348,35 @@
                                     </MudAlert>
                                 }
                             </div>
+                            </ClayField>
                         </div>
                         @if (ShowCamera)
                         {
                             <div class="equipment-form-single">
-                                <span class="equipment-form-label">Камера:</span>
+                                <ClayField Options="_cameraFieldOptions">
                                 <ClayFieldChange Changed="@(baseline is not null && (baseline.Equipment.CameraIsConnected != 0) != (_model.CameraIsConnected != 0))">
                                     <ClayCheckbox State="@(_model.CameraIsConnected != 0)" StateChanged="OnCameraChanged"
                                                   ReadOnly="@(!_canEdit)" Label="подключена камера" />
                                 </ClayFieldChange>
+                                </ClayField>
                             </div>
                         }
                     }
                     @if (ShowNetworkName || MacCount > 0)
                     {
                         <div class="equipment-form-pair">
-                            <span class="equipment-form-label">@(ShowNetworkName ? "Сетевое имя:" : string.Empty)</span>
                             <div>
                                 @if (ShowNetworkName)
                                 {
                                     <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.NetworkName != _model.NetworkName)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.NetworkName ?? string.Empty : null)">
                                         <ClayTextBox @bind-Value="_model.NetworkName" Options="_networkNameOptions" />
                                     </ClayFieldChange>
-                                    @if (!HideNetworkAndUps)
+                                    @if (!HideNetworkAndUps && (_equipmentPingCancellation is not null || _equipmentPingStatus is not null))
                                     {
-                                        <div class="d-flex flex-wrap align-center gap-2 mt-1" data-testid="equipment-ping-trigger">
-                                            <ClayToolbarButton Options="_equipmentPingOptions"
-                                                               Disabled="@(!CanCheckEquipmentPing || _equipmentPingCancellation is not null)"
-                                                               OnClick="CheckEquipmentReachabilityAsync" />
-                                            <div data-testid="equipment-observe-trigger">
-                                                @if (_equipmentObserving)
-                                                {
-                                                    <ClayToolbarButton Options="_stopEquipmentObservationOptions" OnClick="StopEquipmentObservation" />
-                                                }
-                                                else
-                                                {
-                                                    <ClayToolbarButton Options="_observeEquipmentOptions"
-                                                                       Disabled="@(!CanCheckEquipmentPing || _equipmentPingCancellation is not null)"
-                                                                       OnClick="ObserveEquipmentReachabilityAsync" />
-                                                }
-                                            </div>
-                                            @if (_equipmentPingCancellation is not null || _equipmentPingStatus is not null)
-                                            {
-                                                <span role="status" data-testid="equipment-ping-status">
-                                                    @(_equipmentPingStatus ?? "Проверка сохранённого узла…")
-                                                </span>
-                                            }
+                                        <div class="equipment-form-field-content">
+                                            <span role="status" data-testid="equipment-ping-status">
+                                                @(_equipmentPingStatus ?? "Проверка сохранённого узла…")
+                                            </span>
                                         </div>
                                     }
                                     @if (!HideNetworkAndUps && _networkPorts.Any(item => !item.NetworkName.StartsWith("*")))
@@ -418,33 +393,37 @@
                                     }
                                 }
                             </div>
-                            <span class="equipment-form-label">@(MacCount > 0 ? "MAC:" : string.Empty)</span>
-                            <div class="equipment-form-mac">
-                                @if (MacCount > 0)
-                                {
-                                    <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddress != _model.MacAddress)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddress ?? string.Empty : null)">
-                                        <ClayTextBox Value="@_model.MacAddress" ValueChanged="@(value => OnMacChanged(value, 1))" Options="_macOptions" />
-                                    </ClayFieldChange>
-                                    @if (MacCount > 1)
-                                    {
-                                        <span class="equipment-form-label">MAC 2:</span>
-                                        <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddress2 != _model.MacAddress2)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddress2 ?? string.Empty : null)">
-                                            <ClayTextBox Value="@_model.MacAddress2" ValueChanged="@(value => OnMacChanged(value, 2))" Options="_macOptions" />
+                            @if (MacCount > 0)
+                            {
+                                <div class="equipment-form-mac-field">
+                                    <ClayField Options="_macFieldOptions">
+                                    <div class="equipment-form-mac">
+                                        <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddress != _model.MacAddress)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddress ?? string.Empty : null)">
+                                            <ClayTextBox Value="@_model.MacAddress" ValueChanged="@(value => OnMacChanged(value, 1))" Options="_macOptions" />
                                         </ClayFieldChange>
-                                    }
-                                    @if (MacCount > 2)
-                                    {
-                                        <span class="equipment-form-label">MAC ILO:</span>
-                                        <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddressIlo != _model.MacAddressIlo)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddressIlo ?? string.Empty : null)">
-                                            <ClayTextBox Value="@_model.MacAddressIlo" ValueChanged="@(value => OnMacChanged(value, 3))" Options="_macOptions" />
-                                        </ClayFieldChange>
-                                    }
-                                }
-                            </div>
+                                        @if (MacCount > 1)
+                                        {
+                                            <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddress2 != _model.MacAddress2)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddress2 ?? string.Empty : null)">
+                                                <ClayTextBox Value="@_model.MacAddress2" ValueChanged="@(value => OnMacChanged(value, 2))" Options="_mac2Options" />
+                                            </ClayFieldChange>
+                                        }
+                                        @if (MacCount > 2)
+                                        {
+                                            <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddressIlo != _model.MacAddressIlo)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddressIlo ?? string.Empty : null)">
+                                                <ClayTextBox Value="@_model.MacAddressIlo" ValueChanged="@(value => OnMacChanged(value, 3))" Options="_macIloOptions" />
+                                            </ClayFieldChange>
+                                        }
+                                    </div>
+                                    </ClayField>
+                                </div>
+                            }
+                            else
+                            {
+                                <span></span>
+                            }
                         </div>
                     }
                     <div class="equipment-form-single equipment-form-top">
-                        <span class="equipment-form-label">Примечания:</span>
                         <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.Description != _model.Description)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.Description ?? string.Empty : null)">
                             <ClayTextArea @bind-Value="_model.Description" Options="_descriptionOptions" />
                         </ClayFieldChange>
@@ -452,7 +431,6 @@
                     @if (ShowPhonePool)
                     {
                         <div class="equipment-form-single">
-                            <span class="equipment-form-label">Пул телефона:</span>
                             <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.PhonePoolId != _model.PhonePoolId)" WatchLookupRaw="@(baseline is not null)">
                                 <ClaySelect TItem="PhonePoolLookup" TValue="int?"
                                             DataSource="PhonePoolSource"
@@ -760,7 +738,7 @@
                     </ColumnDefs>
                     <Columns>
                         <ClayColumn TEntity="EquipmentSoftwareInstallation" ColumnId="1">
-                            <CellTemplate>@RenderLink(EquipmentUrl(context.Item.SoftwareId), context.Item.Installed, "Открыть форму редактирования информации о ПО")</CellTemplate>
+                            <CellTemplate>@RenderLink(EquipmentUrl(context.Item.SoftwareId), context.Item.Installed, "Открыть форму редактирования информации о ПО", $"equipment-form:{context.Item.SoftwareId}")</CellTemplate>
                         </ClayColumn>
                         <ClayColumn TEntity="EquipmentSoftwareInstallation" ColumnId="2" TextSelector="@(item => item.Distribution)" />
                         <ClayColumn TEntity="EquipmentSoftwareInstallation" ColumnId="3" TextSelector="@(item => FormatPeriod(item.InstalledAt, item.UninstalledAt))" />
@@ -775,7 +753,7 @@
                 </ClayGrid>
             }
             <ClayGrid TEntity="EquipmentAccounting" Items="_accounting" Options="_accountingGridOptions"
-                      OnAdd="@(() => OpenAccountingDialogAsync(null))" AddDisabled="@(!_canUseAccounting || _saving)">
+                      OnAdd="@(() => OpenAccountingDialogAsync(null))" AddDisabled="@_saving">
                 <ColumnDefs>
                     <ClayColumnDef ColumnId="1" SqlName="Owner" DisplayName="Бухгалтерия" />
                     <ClayColumnDef ColumnId="2" SqlName="InventoryNumber" DisplayName="Инв №" />
@@ -808,7 +786,6 @@
             </ClayGrid>
             <div class="equipment-form-fields equipment-form-ownership">
                 <div class="equipment-form-pair">
-                    <span class="equipment-form-label">Владелец:</span>
                     <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.OwnerId != _model.OwnerId)" WatchLookupRaw="@(baseline is not null)">
                         <ClaySelect TItem="PersonLookup" TValue="int?"
                                     DataSource="PersonSource"
@@ -818,7 +795,6 @@
                                     ValueChanged="OnOwnerChangedAsync"
                                     Options="_ownerOptions" />
                     </ClayFieldChange>
-                    <span class="equipment-form-label">Арендатор:</span>
                     <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.TenantId != _model.TenantId)" WatchLookupRaw="@(baseline is not null)">
                         <ClaySelect TItem="PersonLookup" TValue="int?"
                                     DataSource="PersonSource"
@@ -829,7 +805,6 @@
                     </ClayFieldChange>
                 </div>
                 <div class="equipment-form-pair">
-                    <span class="equipment-form-label">Документ поступления:</span>
                     <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.DocumentReceiptOuId != _model.DocumentReceiptOuId)" WatchLookupRaw="@(baseline is not null)">
                         <ClaySelect TItem="DocumentLookup" TValue="int?"
                                     DataSource="ReceiptDocumentSource"
@@ -839,7 +814,6 @@
                                     ValueChanged="OnReceiptDocumentChangedAsync"
                                     Options="_receiptDocumentOptions" />
                     </ClayFieldChange>
-                    <span class="equipment-form-label">Поставщик:</span>
                     <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.ShipperId != _model.ShipperId)" WatchLookupRaw="@(baseline is not null)">
                         <ClaySelect TItem="PersonLookup" TValue="int?"
                                     DataSource="PersonSource"

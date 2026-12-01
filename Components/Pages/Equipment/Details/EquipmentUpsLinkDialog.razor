@@ -14,7 +14,6 @@
         <ClayEditorFocusScope @key="ScopedInputVersion" Label="Подключение UPS" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked)" Inert="@CancelPending" AdvanceOnEnter="true">
             @RawRestoreNotice
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">UPS:</span>
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(Value), Value)" WatchLookupRaw="true">
                     <ClaySelect TItem="UpsEquipmentLookup" TValue="int?"
                                 DataSource="UpsSource"
@@ -35,7 +34,7 @@
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "Подключить", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClaySelectOptions _upsOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Required = true, Placeholder = "Выберите UPS" };
+    private readonly ClaySelectOptions _upsOptions = new() { Label = "UPS", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Required = true, Placeholder = "Выберите UPS" };
 
     /// <summary>Выбранный идентификатор UPS.</summary>
     [Parameter] public int? Value { get; set; }

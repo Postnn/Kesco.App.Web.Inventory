@@ -46,8 +46,8 @@
 
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClayDatePickerOptions _dateOptions = new() { DraftKey = "phone.return-date" };
-    private readonly ClayTextBoxOptions _notesOptions = new() { MaxLength = 300, DraftKey = "phone.notes" };
+    private readonly ClayDatePickerOptions _dateOptions = new() { Label = "Срок возврата", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "phone.return-date" };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечание", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "phone.notes" };
 
     /// <summary>Выбранный срок возврата.</summary>
     [Parameter] public DateTime? ReturnDate { get; set; }
@@ -60,17 +60,15 @@
 
     private RenderFragment Fields => @<text>
         <div class="equipment-ins-row">
-            <span class="equipment-ins-label">Срок возврата:</span>
             <ClayFieldChange Changed="@(TelDraft is null ? IsFieldChanged(nameof(ReturnDate), ReturnDate) : ReturnDate?.Date != TelDraft.Original.ReturnDate?.Date)"
                              RawBaseline="@(TelDraft is { } dateDraft ? dateDraft.Original.ReturnDate?.ToString(_dateOptions.DateFormat) ?? string.Empty : OpeningFieldDate(nameof(ReturnDate), _dateOptions.DateFormat))">
                 <ClayDatePicker @bind-Value="ReturnDate" Options="_dateOptions" />
             </ClayFieldChange>
         </div>
         <div class="equipment-ins-row">
-            <span class="equipment-ins-label">Примечание:</span>
             <ClayFieldChange Changed="@(TelDraft is null ? IsFieldChanged(nameof(Notes), Notes) : (Notes ?? string.Empty) != (TelDraft.Original.Notes ?? string.Empty))"
                              RawBaseline="@(TelDraft is { } notesDraft ? notesDraft.Original.Notes ?? string.Empty : OpeningFieldText(nameof(Notes)))">
-                <ClayTextBox @bind-Value="Notes" Options="_notesOptions" />
+                <ClayTextArea @bind-Value="Notes" Options="_notesOptions" />
             </ClayFieldChange>
         </div>
     </text>;

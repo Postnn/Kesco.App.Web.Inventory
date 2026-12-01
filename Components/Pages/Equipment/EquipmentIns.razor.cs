@@ -90,8 +90,7 @@ public partial class EquipmentIns : IAsyncDisposable
         DraftKey = "ins.tenant",
         AutoSelectSingle = true, Placeholder = "Выберите арендатора",
     };
-    private readonly ClayDatePickerOptions _dateOptions = new() { DraftKey = "ins.date", Required = true, Clearable = false };
-    private readonly ClayTimeOptions _timeOptions = new() { DraftKey = "ins.time", Required = true, Clearable = false };
+    private readonly ClayDateTimeOptions _receiptOptions = new() { Required = true, Clearable = false, DateDraftKey = "ins.date", TimeDraftKey = "ins.time" };
     private readonly ClayTextBoxOptions _snOptions = new() { DraftKey = "ins.serial", MaxLength = 50 };
     private readonly ClayTextBoxOptions _networkNameOptions = new() { DraftKey = "ins.network", MaxLength = 50 };
     private readonly ClayTextBoxOptions _macOptions = new() { DraftKey = "ins.mac", MaxLength = 17 };
@@ -492,7 +491,7 @@ public partial class EquipmentIns : IAsyncDisposable
             options.ReadOnly = !_canEdit;
         foreach (var options in new ClayInputOptions[]
                  {
-                     _dateOptions, _timeOptions, _snOptions, _networkNameOptions, _macOptions, _macSecondOptions, _macIloOptions,
+                     _receiptOptions, _snOptions, _networkNameOptions, _macOptions, _macSecondOptions, _macIloOptions,
                      _locationDescriptionOptions, _responsibleDescriptionOptions, _descriptionOptions,
                  })
             options.ReadOnly = !_canEdit;

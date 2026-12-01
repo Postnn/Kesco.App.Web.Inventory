@@ -108,7 +108,8 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
         try
         {
             var sensitive = await ReadSensitiveInputStateAsync();
-            if (SensitiveCancellationRoot.HasValue && sensitive is null or { Composing: true })
+            if (SensitiveCancellationRoot.HasValue && _sensitiveModule is not null &&
+                (sensitive is null || sensitive.Composing))
             {
                 if (Current()) _error = "Завершите ввод секретного поля и повторите отмену.";
                 return;
@@ -233,6 +234,16 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
         }
         if (attached)
             StateHasChanged();
+    }
+
+    /// <summary>Принимает завершившуюся первичную загрузку как исходное состояние редактора.</summary>
+    protected async Task AcceptLoadedDraftStateAsync()
+    {
+        if (EditorContext is null)
+            return;
+        SetOpeningDraftState(EditorContext.CaptureDraftState());
+        _lastPublishedDraftState = null;
+        await ResetSensitiveWatchAsync();
     }
 
     private void SetOpeningDraftState(string? state)

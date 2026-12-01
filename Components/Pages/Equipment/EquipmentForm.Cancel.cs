@@ -5,6 +5,8 @@ using Clayzor.Lib.Web.Controls.Services;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 using EquipmentEntity = Clayzor.Lib.Entities.Inventory.Equipment;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
@@ -282,8 +284,8 @@ public partial class EquipmentForm
 
     private async Task<ClayEditorCancelChoice> AskMainEditorChoiceAsync(CancellationToken token)
     {
-        var dialog = await DialogService.ShowAsync<ClayEditorCancelDialog>("Отмена изменений", new DialogParameters(),
-            new DialogOptions { CloseButton = true, CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small });
+        var dialog = await DialogService.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений", new DialogParameters(),
+            new DialogOptionsEx { CloseButton = true, CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, DragMode = MudDialogDragMode.Simple });
         try
         {
             return await dialog.Result.WaitAsync(token) is { Canceled: false, Data: ClayEditorCancelChoice choice }

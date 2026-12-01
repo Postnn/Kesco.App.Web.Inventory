@@ -29,13 +29,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     [Inject] private ILogger<EquipmentForm> Logger { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private ClayFormWindowService Windows { get; set; } = default!;
 
     private readonly CancellationTokenSource _pageCts = new();
     private readonly ClayEntityFormOptions _entityFormOptions = new() { Class = "equipment-form", MaxWidth = "100%" };
-    private readonly ClaySelectOptions _typeOptions = new() { AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, MaxItems = 300, Placeholder = "Выберите тип оборудования" };
-    private readonly ClaySelectOptions _modelOptions = new() { AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите модель" };
-    private readonly ClaySelectOptions _phonePoolOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите телефонный пул" };
-    private readonly ClaySelectOptions _phoneOptions = new() { AutoSelectSingle = true, AlwaysShowAdvancedSearch = true, Placeholder = "Выберите телефонный номер" };
+    private readonly ClaySelectOptions _typeOptions = new() { Label = "Тип", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, MaxItems = 300, Placeholder = "Выберите тип оборудования" };
+    private readonly ClaySelectOptions _modelOptions = new() { Label = "Модель", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите модель" };
+    private readonly ClaySelectOptions _phonePoolOptions = new() { Label = "Пул телефона", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите телефонный пул" };
+    private readonly ClaySelectOptions _phoneOptions = new() { AutoSelectSingle = true, AlwaysShowAdvancedSearch = true, MaxItems = 50, Placeholder = "Добавить телефонный номер" };
     private readonly ClayGridOptions _phoneGridOptions = new() { EmptyText = "Нет телефонных номеров", ShowAddButton = false, ShowHeader = false };
     private int _hotelPhoneCount;
     private readonly ClayGridOptions _locationGridOptions = new() { EmptyText = "Нет расположений", AddTooltip = "Добавить расположение" };
@@ -75,17 +76,21 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private List<EquipmentRouterInventoryItem> _routerInventory = [];
     private List<UpsServerLink> _upsLinks = [];
     private EquipmentActualInventory? _lastInventory;
-    private readonly ClaySelectOptions _ownerOptions = new() { AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите владельца" };
-    private readonly ClaySelectOptions _receiptDocumentOptions = new() { AdvanceFocusOnSelection = true, Placeholder = "Выберите документ поступления" };
+    private readonly ClaySelectOptions _ownerOptions = new() { Label = "Владелец", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите владельца" };
+    private readonly ClaySelectOptions _receiptDocumentOptions = new() { Label = "Документ поступления", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Placeholder = "Выберите документ поступления" };
     private readonly ClaySelectOptions _writeOffDocumentOptions = new() { AdvanceFocusOnSelection = true, Placeholder = "Выберите документ списания" };
-    private readonly ClaySelectOptions _shipperOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите поставщика" };
-    private readonly ClaySelectOptions _tenantOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите арендатора" };
-    private readonly ClayTextBoxOptions _snOptions = new() { MaxLength = 50 };
-    private readonly ClayTextBoxOptions _networkNameOptions = new() { MaxLength = 50 };
+    private readonly ClaySelectOptions _shipperOptions = new() { Label = "Поставщик", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите поставщика" };
+    private readonly ClaySelectOptions _tenantOptions = new() { Label = "Арендатор", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите арендатора" };
+    private readonly ClayTextBoxOptions _snOptions = new() { Label = "SN", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 50 };
+    private readonly ClayTextBoxOptions _networkNameOptions = new() { Label = "Сетевое имя", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 50 };
     private readonly ClayTextBoxOptions _macOptions = new() { MaxLength = 17 };
-    private readonly ClayTextAreaOptions _descriptionOptions = new() { MaxLength = 300, Lines = 2 };
-    private readonly ClayDatePickerOptions _writeOffDateOptions = new();
-    private readonly ClayTimeOptions _writeOffTimeOptions = new();
+    private readonly ClayTextBoxOptions _mac2Options = new() { Label = "MAC 2", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 17 };
+    private readonly ClayTextBoxOptions _macIloOptions = new() { Label = "MAC ILO", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 17 };
+    private readonly ClayTextAreaOptions _descriptionOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2 };
+    private readonly ClayDateTimeOptions _writeOffOptions = new() { Label = "Списано", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "main.writeoff" };
+    private readonly ClayFieldOptions _phonesFieldOptions = new() { Label = "Телефонный номер", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _cameraFieldOptions = new() { Label = "Камера", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _macFieldOptions = new() { Label = "MAC", Placement = ClayLabelPlacement.Left };
     private readonly ClayToolbarButtonOptions _okOptions = new() { Text = "OK", Icon = Icons.Material.Filled.Check, Title = "Сохранить и закрыть", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClayToolbarButtonOptions _applyOptions = new() { Text = "Применить", Icon = Icons.Material.Filled.Save, Title = "Сохранить без закрытия" };
     private readonly ClayToolbarButtonOptions _refreshOptions = new() { Text = "Обновить", Icon = Icons.Material.Filled.Refresh, Title = "Загрузить запись повторно" };
@@ -193,6 +198,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                                  _persistedType?.MacAddressCount > 0 && _accounts.Count > 0);
     private bool ShowSim => _selectedType?.HasSimCharacteristics > 0 ||
                             _persistedType?.HasSimCharacteristics > 0 && _simCards.Count > 0;
+    private bool ShowWriteOffTime => _selectedType?.HasSimCharacteristics > 0;
     private bool ShowSimDetail => ShowSim &&
                                   _simCards.Any(item => item.ExecutorPersonId == (int)Clayzor.Lib.Entities.Лица.Билайн) &&
                                   !string.IsNullOrWhiteSpace(Configuration["URI_accounting_phone_form"]);
@@ -228,8 +234,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         _networkNameOptions.DraftKey = "main.network-name";
         _macOptions.DraftKey = "main.mac";
         _descriptionOptions.DraftKey = "main.description";
-        _writeOffDateOptions.DraftKey = "main.writeoff-date";
-        _writeOffTimeOptions.DraftKey = "main.writeoff-time";
         ConfigureSectionGrid(_phoneGridOptions, "equipment-phones");
         ConfigureSectionGrid(_locationGridOptions, "equipment-locations");
         ConfigureSectionGrid(_responsibleGridOptions, "equipment-responsibles");
@@ -386,7 +390,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private string PhoneChangedTooltip(EquipmentPhoneLink item) =>
         $"Изменил: {item.ChangedByName} {FormatDisplayDate(item.ChangedAt, true)}".Trim();
 
-    private static RenderFragment RenderLink(string? url, string? text, string? title = null) => builder =>
+    private RenderFragment RenderLink(string? url, string? text, string? title = null, string? formKey = null) => builder =>
     {
         if (string.IsNullOrWhiteSpace(url))
         {
@@ -395,8 +399,16 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         builder.OpenElement(0, "a");
         builder.AddAttribute(1, "href", url);
-        builder.AddAttribute(2, "target", "_blank");
-        builder.AddAttribute(3, "rel", "noopener");
+        if (formKey is null)
+        {
+            builder.AddAttribute(2, "target", "_blank");
+            builder.AddAttribute(3, "rel", "noopener");
+        }
+        else
+        {
+            builder.AddAttribute(2, "onclick", EventCallback.Factory.Create(this, () => OpenWindowAsync(url, formKey)));
+            builder.AddEventPreventDefaultAttribute(3, "onclick", true);
+        }
         if (!string.IsNullOrWhiteSpace(title))
             builder.AddAttribute(4, "title", title);
         builder.AddContent(5, text);
@@ -419,10 +431,16 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         builder.CloseElement();
     };
 
+    private async Task OpenWindowAsync(string url, string formKey)
+    {
+        if (!await Windows.OpenAsync(Navigation.ToAbsoluteUri(url).AbsoluteUri, formKey, _pageCts.Token) && !_disposed)
+            _warningMessage = "Браузер заблокировал открытие карточки.";
+    }
+
     private async Task OpenEmployeeAsync(int employeeId)
     {
         if (EmployeeUrl(employeeId) is string url)
-            await JS.InvokeVoidAsync("clayOpen", url, "user-form");
+            await OpenWindowAsync(url, $"user-form:{employeeId}");
     }
 
     /// <inheritdoc />
@@ -605,9 +623,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             DateTime? localWriteOff = null;
             if (model.WriteOffAtUtc is not null)
             {
-                var utc = DateTime.SpecifyKind(model.WriteOffAtUtc.Value, DateTimeKind.Utc);
-                var offset = await JS.InvokeAsync<int>("clayGridTimeZone.getOffsetMinutes", utc.ToString("O"));
-                localWriteOff = utc.AddMinutes(offset);
+                localWriteOff = await ConvertWriteOffToDisplayAsync(
+                    model.WriteOffAtUtc.Value, selectedType?.HasSimCharacteristics > 0);
                 if (!IsCurrent(version, id))
                     return;
             }
@@ -664,7 +681,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             ReceiptDocumentSource.PersonId = model.OwnerId;
             WriteOffDocumentSource.PersonId = model.OwnerId;
             _writeOffDate = localWriteOff?.Date;
-            _writeOffTime = localWriteOff?.TimeOfDay;
+            _writeOffTime = selectedType?.HasSimCharacteristics > 0 ? localWriteOff?.TimeOfDay : null;
             _writeOffActs = writeOffActs;
             _canEdit = canEdit;
             _canEditSim = canEditSim;
@@ -1326,18 +1343,23 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var clientNow = await GetClientNowAsync();
         if (!IsCurrent(opening))
             return;
+        DateTime? from = mode == EquipmentResponsibleDialogMode.Withdraw ? null : fromLocal;
+        if (mode == EquipmentResponsibleDialogMode.Issue && from is null)
+            from = clientNow;
+        DateTime? to = mode == EquipmentResponsibleDialogMode.Withdraw ? clientNow : toLocal;
         var parameters = new DialogParameters<EquipmentResponsibleDialog>
         {
             { dialog => dialog.Mode, mode },
             { dialog => dialog.RequireLocation, requireLocation },
             { dialog => dialog.CurrentEmployeeId, existing?.EmployeeId ?? original?.SubjectId },
+            { dialog => dialog.CurrentEmployeeName, existing?.EmployeeName },
             { dialog => dialog.Now, clientNow },
             { dialog => dialog.GetNow, (Func<Task<DateTime>>)GetClientNowAsync },
             { dialog => dialog.EmployeeId, mode == EquipmentResponsibleDialogMode.Withdraw ? null : existing?.EmployeeId ?? original?.SubjectId },
-            { dialog => dialog.FromDate, fromLocal?.Date },
-            { dialog => dialog.FromTime, fromLocal?.TimeOfDay },
-            { dialog => dialog.ToDate, toLocal?.Date },
-            { dialog => dialog.ToTime, toLocal?.TimeOfDay },
+            { dialog => dialog.FromDate, from?.Date },
+            { dialog => dialog.FromTime, from?.TimeOfDay },
+            { dialog => dialog.ToDate, to?.Date },
+            { dialog => dialog.ToTime, to?.TimeOfDay },
             { dialog => dialog.ReturnDate, existing?.ReturnDate },
             { dialog => dialog.Notes, existing?.Notes ?? string.Empty },
             { dialog => dialog.Original, original },
@@ -1345,11 +1367,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.FreshOriginalActive, existing is not null && existing.ToUtc is null },
             { dialog => dialog.Save, (Func<EquipmentResponsibleDialogResult, Task<EquipmentEditorSaveResult>>)(value => SaveResponsibleDraftAsync(mode, existing, value)) },
         };
-        if (mode == EquipmentResponsibleDialogMode.Withdraw)
-        {
-            parameters.Add(dialog => dialog.FromDate, toLocal?.Date);
-            parameters.Add(dialog => dialog.FromTime, toLocal?.TimeOfDay);
-        }
         string? resetState = null;
         EquipmentResponsiblePeriod? resetPeriod = null;
         await ShowDialogAsync<EquipmentResponsibleDialog>("Ответственный", parameters,
@@ -1365,6 +1382,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                     existing = resetPeriod;
                     dialog.FreshOriginal = resetPeriod;
                     dialog.FreshOriginalActive = resetPeriod is { ToUtc: null };
+                    dialog.CurrentEmployeeName = resetPeriod?.EmployeeName;
                 }
             });
 
@@ -1384,13 +1402,18 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 return null;
 
             var local = target is null || withdraw ? (DateTime?)null : await ConvertUtcToLocalAsync(target.FromUtc);
-            var toLocal = !withdraw && target?.ToUtc is { } to ? await ConvertUtcToLocalAsync(to) : (DateTime?)null;
+            var toLocal = withdraw
+                ? await GetClientNowAsync()
+                : target?.ToUtc is { } to ? await ConvertUtcToLocalAsync(to) : (DateTime?)null;
+            if (!IsCurrent(opening))
+                return null;
             token.ThrowIfCancellationRequested();
             resetPeriod = target;
             return resetState = JsonSerializer.Serialize(new
             {
                 EmployeeId = withdraw ? null : target?.EmployeeId,
                 CurrentEmployeeId = target?.EmployeeId,
+                CurrentEmployeeName = target?.EmployeeName,
                 LocationId = (int?)null,
                 FromDate = local?.Date,
                 FromTime = local?.TimeOfDay,
@@ -2194,6 +2217,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.Save, SaveSoftwareDraftAsync },
         };
         await ShowDialogAsync<EquipmentSoftwareDialog>("Установленное ПО", parameters,
+            new DialogOptionsEx { MaxWidth = MaxWidth.Medium, FullWidth = true },
             draftKey: existing?.Id.ToString(),
             presence: _model.Id > 0 && existing is { Id: > 0 } ? Service.CreateSoftwarePresence(_model.Id, existing.Id) : null,
             readFreshCancellationState: ReadSoftwareCancellationStateAsync, newCancellationRecord: existing is null);
@@ -2239,10 +2263,10 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task OpenAccountingDialogAsync(EquipmentAccounting? existing)
     {
-        if (_model is null || !_canUseAccounting || _saving)
+        if (_model is null || _saving || existing is not null && !_canUseAccounting)
             return;
         var value = existing is null
-            ? new EquipmentAccounting { EquipmentId = _model.Id, OwnerId = _model.OwnerId, DateFrom = DateTime.Today }
+            ? new EquipmentAccounting { EquipmentId = _model.Id, OwnerId = _canUseAccounting ? _model.OwnerId : null, DateFrom = DateTime.Today }
             : new EquipmentAccounting
             {
                 Id = existing.Id,
@@ -2459,7 +2483,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 _warningMessage = "Детализация недоступна: нет актуального ответственного или доступной SIM.";
                 return;
             }
-            await JS.InvokeVoidAsync("clayOpen", url, "equipment-sim-detail");
+            await OpenWindowAsync(url, $"equipment-sim-detail:{equipmentId}");
         }
         catch (Microsoft.Data.SqlClient.SqlException)
         {
@@ -2502,13 +2526,13 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             _validationMessage = string.Join(" ", errors);
             return;
         }
-        await JS.InvokeVoidAsync("clayOpen", $"/Equipment/PhoneConfigHandler.ashx?mac={Uri.EscapeDataString(_model.MacAddress!)}", "_blank");
+        await OpenWindowAsync($"/Equipment/PhoneConfigHandler.ashx?mac={Uri.EscapeDataString(_model.MacAddress!)}", $"phone-config:{_model.Id}");
     }
 
     private async Task OpenNetAsync(int id)
     {
         if (NetUrl(id) is string url)
-            await JS.InvokeVoidAsync("clayOpen", url, "net-form");
+            await OpenWindowAsync(url, $"net-form:{id}");
     }
 
     private async Task OpenNetworkNameHistoryAsync()
@@ -2950,7 +2974,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         _tenantOptions.ReadOnly = true;
         _phoneOptions.ReadOnly = !CanEditPhones;
         _phonePoolOptions.ReadOnly = !CanEditPhones;
-        foreach (var options in new ClayInputOptions[] { _writeOffDateOptions, _writeOffTimeOptions, _snOptions, _networkNameOptions, _macOptions, _descriptionOptions })
+        _writeOffOptions.ShowTime = ShowWriteOffTime;
+        foreach (var options in new ClayInputOptions[] { _writeOffOptions, _snOptions, _networkNameOptions, _macOptions, _descriptionOptions })
             options.ReadOnly = !_canEdit;
         _locationGridOptions.ShowAddButton = _canEdit;
         _responsibleGridOptions.ShowAddButton = _canEdit;
@@ -2960,7 +2985,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         _simGridOptions.ShowAddButton = CanEditSim && _simCards.Count == 0;
         _simServiceGridOptions.ShowAddButton = CanEditSim && _simCards.Count > 0;
         _licenseGridOptions.ShowAddButton = CanEditLicense && _licenses.Count == 0;
-        _accountingGridOptions.ShowAddButton = _canUseAccounting;
+        _accountingGridOptions.ShowAddButton = true;
         UpdatePhoneSourceFilters();
     }
 
@@ -3465,10 +3490,21 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         return utcNow.AddMinutes(offset);
     }
 
+    private async Task<DateTime> ConvertWriteOffToDisplayAsync(DateTime value, bool isSim)
+    {
+        var utc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        if (!isSim)
+            return utc;
+        var offset = await JS.InvokeAsync<int>("clayGridTimeZone.getOffsetMinutes", utc.ToString("O"));
+        return utc.AddMinutes(offset);
+    }
+
     private async Task<DateTime?> ConvertWriteOffToUtcAsync()
     {
         if (_writeOffDate is null)
             return null;
+        if (!ShowWriteOffTime)
+            return _writeOffDate.Value.Date;
         var original = string.IsNullOrEmpty(_originalSnapshot) ? null : JsonNode.Parse(_originalSnapshot);
         if (original?["WriteOffDate"]?.Deserialize<DateTime>() == _writeOffDate &&
             original?["WriteOffTime"]?.Deserialize<TimeSpan>() == _writeOffTime &&
@@ -3601,21 +3637,24 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
         var baseWriteOff = original.WriteOffAtUtc is null
             ? (DateTime?)null
-            : await ConvertUtcToLocalAsync(original.WriteOffAtUtc.Value);
+            : await ConvertWriteOffToDisplayAsync(original.WriteOffAtUtc.Value, ShowWriteOffTime);
         var freshWriteOff = fresh.WriteOffAtUtc is null
             ? (DateTime?)null
-            : await ConvertUtcToLocalAsync(fresh.WriteOffAtUtc.Value);
+            : await ConvertWriteOffToDisplayAsync(fresh.WriteOffAtUtc.Value, ShowWriteOffTime);
+        var baseWriteOffTime = ShowWriteOffTime ? baseWriteOff?.TimeOfDay : null;
+        var freshWriteOffTime = ShowWriteOffTime ? freshWriteOff?.TimeOfDay : null;
+        var displayLocalWriteOffTime = ShowWriteOffTime ? localWriteOffTime : null;
         var mergedWriteOffDate = localWriteOffDate;
-        var mergedWriteOffTime = localWriteOffTime;
+        var mergedWriteOffTime = displayLocalWriteOffTime;
         var baselineWriteOffDate = freshWriteOff?.Date;
-        var baselineWriteOffTime = freshWriteOff?.TimeOfDay;
-        var localWriteOffEqualsBase = localWriteOffDate == baseWriteOff?.Date && localWriteOffTime == baseWriteOff?.TimeOfDay;
-        var freshWriteOffEqualsBase = freshWriteOff?.Date == baseWriteOff?.Date && freshWriteOff?.TimeOfDay == baseWriteOff?.TimeOfDay;
-        var localWriteOffEqualsFresh = localWriteOffDate == freshWriteOff?.Date && localWriteOffTime == freshWriteOff?.TimeOfDay;
+        var baselineWriteOffTime = freshWriteOffTime;
+        var localWriteOffEqualsBase = localWriteOffDate == baseWriteOff?.Date && displayLocalWriteOffTime == baseWriteOffTime;
+        var freshWriteOffEqualsBase = freshWriteOff?.Date == baseWriteOff?.Date && freshWriteOffTime == baseWriteOffTime;
+        var localWriteOffEqualsFresh = localWriteOffDate == freshWriteOff?.Date && displayLocalWriteOffTime == freshWriteOffTime;
         if (localWriteOffEqualsBase)
         {
             mergedWriteOffDate = freshWriteOff?.Date;
-            mergedWriteOffTime = freshWriteOff?.TimeOfDay;
+            mergedWriteOffTime = freshWriteOffTime;
         }
         if (localWriteOffEqualsBase || localWriteOffEqualsFresh)
             local.WriteOffAtUtc = fresh.WriteOffAtUtc;
@@ -3624,7 +3663,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             conflicts.Add(nameof(EquipmentEntity.WriteOffAtUtc));
             baselineNode[nameof(EquipmentEntity.WriteOffAtUtc)] = originalNode[nameof(EquipmentEntity.WriteOffAtUtc)]?.DeepClone();
             baselineWriteOffDate = baseWriteOff?.Date;
-            baselineWriteOffTime = baseWriteOff?.TimeOfDay;
+            baselineWriteOffTime = baseWriteOffTime;
         }
 
         var tokenOwner = conflicts.Count > 0 ? original : fresh;
@@ -3722,11 +3761,11 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private async Task CopyAsync()
     {
         if (Id > 0)
-            await JS.InvokeVoidAsync("clayOpen", $"/Equipment/EquipmentIns?copyId={Id}", "_blank");
+            await OpenWindowAsync($"/Equipment/EquipmentIns?copyId={Id}", $"equipment-copy:{Id}");
     }
 
-    private async Task OpenModelViewAsync(EquipmentModel model) =>
-        await JS.InvokeVoidAsync("clayOpen", EquipmentIns.BuildEditUrl(Configuration["URI_model_form"]!, model.Id), "_blank");
+    private Task OpenModelViewAsync(EquipmentModel model) =>
+        OpenWindowAsync(EquipmentIns.BuildEditUrl(Configuration["URI_model_form"]!, model.Id), $"model-form:{model.Id}");
 
     private async Task CloseAsync()
     {
@@ -3915,6 +3954,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 parameters.Add(nameof(EquipmentEditorDialogBase<object>.PresenceTarget), presenceTarget);
         }
         options ??= new DialogOptionsEx();
+        options.MaxWidth = MaxWidth.Medium;
+        options.FullWidth = true;
         if (editorContext?.Cancellation is not null)
         {
             options.BackdropClick = false;

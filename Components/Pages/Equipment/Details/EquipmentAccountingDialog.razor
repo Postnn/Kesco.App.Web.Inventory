@@ -23,7 +23,6 @@
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Владелец:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.OwnerId != baseline.OwnerId)" WatchLookupRaw="true">
                     <ClaySelect TItem="PersonLookup" TValue="int?"
                                 DataSource="OwnerSource"
@@ -35,15 +34,15 @@
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Тип:</span>
+                <ClayField Options="_typeFieldOptions">
                 <ClayFieldChange Changed="@(baseline is not null && Value.IsMaterial != baseline.IsMaterial)">
                     <ClayCheckbox State="Value.IsMaterial" StateChanged="OnMaterialChanged" Label="Материал (иначе — основное средство)" />
                 </ClayFieldChange>
+                </ClayField>
             </div>
             @if (!Value.IsMaterial)
             {
                 <div class="equipment-ins-row">
-                    <span class="equipment-ins-label">Арендатор:</span>
                     <ClayFieldChange Changed="@(baseline is not null && Value.TenantId != baseline.TenantId)" WatchLookupRaw="true">
                         <ClaySelect TItem="PersonLookup" TValue="int?"
                                     DataSource="TenantSource"
@@ -54,14 +53,13 @@
                     </ClayFieldChange>
                 </div>
                 <div class="equipment-ins-row">
-                    <span class="equipment-ins-label">Инв. номер:</span>
                     <ClayFieldChange Changed="@(baseline is not null && Value.InventoryNumber != baseline.InventoryNumber)" RawBaseline="@(baseline is null ? null : baseline.InventoryNumber ?? string.Empty)">
                         <ClayTextBox @bind-Value="Value.InventoryNumber" Options="_inventoryOptions" />
                     </ClayFieldChange>
                 </div>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Поступление:</span>
+                <ClayField Options="_receiptFieldOptions">
                 <div class="equipment-accounting-date-document">
                     <ClayFieldChange Changed="@(baseline is not null && Value.DateFrom?.Date != baseline.DateFrom?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.DateFrom)?.ToString(_fromOptions.DateFormat) ?? string.Empty)">
                         <ClayDatePicker @bind-Value="Value.DateFrom" Options="_fromOptions" />
@@ -75,11 +73,12 @@
                                     Options="_documentOptions" />
                     </ClayFieldChange>
                 </div>
+                </ClayField>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Списание:</span>
+                <ClayField Options="_writeOffFieldOptions">
                 <div class="equipment-accounting-date-document">
-                    <ClayFieldChange Changed="@(baseline is not null && Value.DateTo?.Date != baseline.DateTo?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.DateTo)?.ToString(new ClayDatePickerOptions().DateFormat) ?? string.Empty)">
+                    <ClayFieldChange Changed="@(baseline is not null && Value.DateTo?.Date != baseline.DateTo?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.DateTo)?.ToString(_fromOptions.DateFormat) ?? string.Empty)">
                         <ClayDatePicker @bind-Value="Value.DateTo" />
                     </ClayFieldChange>
                     <ClayFieldChange Changed="@(baseline is not null && Value.WriteOffDocumentId != baseline.WriteOffDocumentId)" WatchLookupRaw="true">
@@ -91,9 +90,9 @@
                                     Options="_documentOptions" />
                     </ClayFieldChange>
                 </div>
+                </ClayField>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Примечания:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.Notes != baseline.Notes)" RawBaseline="@(baseline is null ? null : baseline.Notes ?? string.Empty)">
                     <ClayTextArea @bind-Value="Value.Notes" Options="_notesOptions" />
                 </ClayFieldChange>
@@ -109,12 +108,15 @@
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClaySelectOptions _ownerOptions = new() { AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите владельца", DraftKey = "accounting.owner" };
-    private readonly ClaySelectOptions _tenantOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите арендатора", DraftKey = "accounting.tenant" };
+    private readonly ClaySelectOptions _ownerOptions = new() { Label = "Владелец", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите владельца", DraftKey = "accounting.owner" };
+    private readonly ClaySelectOptions _tenantOptions = new() { Label = "Арендатор", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите арендатора", DraftKey = "accounting.tenant" };
     private readonly ClaySelectOptions _documentOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите документ", DraftKey = "accounting.document" };
-    private readonly ClayTextBoxOptions _inventoryOptions = new() { Required = true, MaxLength = 50, DraftKey = "accounting.inventory-number" };
+    private readonly ClayTextBoxOptions _inventoryOptions = new() { Label = "Инв. номер", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 50, DraftKey = "accounting.inventory-number" };
     private readonly ClayDatePickerOptions _fromOptions = new() { Required = true, DraftKey = "accounting.from" };
-    private readonly ClayTextAreaOptions _notesOptions = new() { MaxLength = 255, Lines = 2, DraftKey = "accounting.notes" };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 255, Lines = 2, DraftKey = "accounting.notes" };
+    private readonly ClayFieldOptions _typeFieldOptions = new() { Label = "Тип", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _receiptFieldOptions = new() { Label = "Поступление", Placement = ClayLabelPlacement.Left, Required = true };
+    private readonly ClayFieldOptions _writeOffFieldOptions = new() { Label = "Списание", Placement = ClayLabelPlacement.Left };
     private bool _ready;
 
     /// <summary>Редактируемая запись.</summary>

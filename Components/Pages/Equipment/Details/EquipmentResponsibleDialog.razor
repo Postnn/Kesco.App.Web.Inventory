@@ -22,10 +22,17 @@
             {
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
-            @if (Mode != EquipmentResponsibleDialogMode.Edit)
+            @if (Mode == EquipmentResponsibleDialogMode.Withdraw)
             {
                 <div class="equipment-ins-row">
-                    <span class="equipment-ins-label">Сотрудник:</span>
+                    <ClayField Options="_currentEmployeeFieldOptions">
+                        <span>@CurrentEmployeeDisplay</span>
+                    </ClayField>
+                </div>
+            }
+            @if (Mode == EquipmentResponsibleDialogMode.Issue)
+            {
+                <div class="equipment-ins-row">
                     <ClayFieldChange Changed="@IsFieldChanged(nameof(EmployeeId), EmployeeId)" WatchLookupRaw="true">
                         <ClaySelect TItem="Employee" TValue="int?"
                                     DataSource="EmployeeSource"
@@ -37,34 +44,25 @@
                     </ClayFieldChange>
                 </div>
                 <div class="equipment-ins-row">
-                    <span class="equipment-ins-label">С:</span>
-                    <div class="equipment-ins-date">
-                        <ClayFieldChange Changed="@IsFieldChanged(nameof(FromDate), FromDate)" RawBaseline="@OpeningFieldDate(nameof(FromDate), _fromDateOptions.DateFormat)">
-                            <ClayDatePicker @bind-Value="FromDate" Options="_fromDateOptions" />
-                        </ClayFieldChange>
-                        <ClayFieldChange Changed="@IsFieldChanged(nameof(FromTime), FromTime)" RawBaseline="@OpeningFieldTime(nameof(FromTime), _fromTimeOptions.TimeFormat)">
-                            <ClayTime @bind-Value="FromTime" Options="_fromTimeOptions" />
-                        </ClayFieldChange>
-                    </div>
+                    <ClayDateTime @bind-Date="FromDate" @bind-Time="FromTime" Options="_fromOptions"
+                                  DateModified="@IsFieldChanged(nameof(FromDate), FromDate)"
+                                  TimeModified="@IsFieldChanged(nameof(FromTime), FromTime)"
+                                  DateRawBaseline="@OpeningFieldDate(nameof(FromDate), _fromOptions.DateFormat)"
+                                  TimeRawBaseline="@OpeningFieldTime(nameof(FromTime), _fromOptions.TimeFormat)" />
                 </div>
-                @if (Mode == EquipmentResponsibleDialogMode.Withdraw)
-                {
-                    <div class="equipment-ins-row">
-                        <span class="equipment-ins-label">По:</span>
-                        <div class="equipment-ins-date">
-                            <ClayFieldChange Changed="@IsFieldChanged(nameof(ToDate), ToDate)" RawBaseline="@OpeningFieldDate(nameof(ToDate), _toDateOptions.DateFormat)">
-                                <ClayDatePicker @bind-Value="ToDate" Options="_toDateOptions" />
-                            </ClayFieldChange>
-                            <ClayFieldChange Changed="@IsFieldChanged(nameof(ToTime), ToTime)" RawBaseline="@OpeningFieldTime(nameof(ToTime), _toTimeOptions.TimeFormat)">
-                                <ClayTime @bind-Value="ToTime" Options="_toTimeOptions" />
-                            </ClayFieldChange>
-                        </div>
-                    </div>
-                }
+            }
+            @if (Mode == EquipmentResponsibleDialogMode.Withdraw)
+            {
+                <div class="equipment-ins-row">
+                    <ClayDateTime @bind-Date="ToDate" @bind-Time="ToTime" Options="_toOptions"
+                                  DateModified="@IsFieldChanged(nameof(ToDate), ToDate)"
+                                  TimeModified="@IsFieldChanged(nameof(ToTime), ToTime)"
+                                  DateRawBaseline="@OpeningFieldDate(nameof(ToDate), _toOptions.DateFormat)"
+                                  TimeRawBaseline="@OpeningFieldTime(nameof(ToTime), _toOptions.TimeFormat)" />
+                </div>
                 @if (RequireLocation)
                 {
                     <div class="equipment-ins-row">
-                        <span class="equipment-ins-label">Новое расположение:</span>
                         <ClayFieldChange Changed="@IsFieldChanged(nameof(LocationId), LocationId)" WatchLookupRaw="true">
                             <ClaySelect TItem="LocationLookup" TValue="int?"
                                         DataSource="LocationSource"
@@ -76,18 +74,19 @@
                     </div>
                 }
             }
-            <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Срок возврата:</span>
-                <ClayFieldChange Changed="@IsFieldChanged(nameof(ReturnDate), ReturnDate)" RawBaseline="@OpeningFieldDate(nameof(ReturnDate), _returnDateOptions.DateFormat)">
-                    <ClayDatePicker @bind-Value="ReturnDate" Options="_returnDateOptions" />
-                </ClayFieldChange>
-            </div>
-            <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Примечания:</span>
-                <ClayFieldChange Changed="@IsFieldChanged(nameof(Notes), Notes)" RawBaseline="@OpeningFieldText(nameof(Notes))">
-                    <ClayTextArea @bind-Value="Notes" Options="_notesOptions" />
-                </ClayFieldChange>
-            </div>
+            @if (Mode != EquipmentResponsibleDialogMode.Withdraw)
+            {
+                <div class="equipment-ins-row">
+                    <ClayFieldChange Changed="@IsFieldChanged(nameof(ReturnDate), ReturnDate)" RawBaseline="@OpeningFieldDate(nameof(ReturnDate), _returnDateOptions.DateFormat)">
+                        <ClayDatePicker @bind-Value="ReturnDate" Options="_returnDateOptions" />
+                    </ClayFieldChange>
+                </div>
+                <div class="equipment-ins-row">
+                    <ClayFieldChange Changed="@IsFieldChanged(nameof(Notes), Notes)" RawBaseline="@OpeningFieldText(nameof(Notes))">
+                        <ClayTextArea @bind-Value="Notes" Options="_notesOptions" />
+                    </ClayFieldChange>
+                </div>
+            }
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
@@ -99,14 +98,13 @@
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClaySelectOptions _employeeOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите сотрудника", DraftKey = "responsible.employee" };
-    private readonly ClaySelectOptions _locationOptions = new() { AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите расположение", DraftKey = "responsible.location" };
-    private readonly ClayDatePickerOptions _fromDateOptions = new() { Required = true, DraftKey = "responsible.from-date" };
-    private readonly ClayTimeOptions _fromTimeOptions = new() { Required = true, DraftKey = "responsible.from-time" };
-    private readonly ClayDatePickerOptions _toDateOptions = new() { Required = true, DraftKey = "responsible.to-date" };
-    private readonly ClayTimeOptions _toTimeOptions = new() { Required = true, DraftKey = "responsible.to-time" };
-    private readonly ClayDatePickerOptions _returnDateOptions = new() { DraftKey = "responsible.return-date" };
-    private readonly ClayTextAreaOptions _notesOptions = new() { MaxLength = 300, Lines = 3, DraftKey = "responsible.notes" };
+    private readonly ClaySelectOptions _employeeOptions = new() { Label = "Сотрудник", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Required = true, Placeholder = "Выберите сотрудника", DraftKey = "responsible.employee" };
+    private readonly ClaySelectOptions _locationOptions = new() { Label = "Новое расположение", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите расположение", DraftKey = "responsible.location" };
+    private readonly ClayDateTimeOptions _fromOptions = new() { Label = "С", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "responsible.from-date", TimeDraftKey = "responsible.from-time" };
+    private readonly ClayDateTimeOptions _toOptions = new() { Label = "По", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "responsible.to-date", TimeDraftKey = "responsible.to-time" };
+    private readonly ClayDatePickerOptions _returnDateOptions = new() { Label = "Срок возврата", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "responsible.return-date" };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "responsible.notes" };
+    private readonly ClayFieldOptions _currentEmployeeFieldOptions = new() { Label = "Ответственный", Placement = ClayLabelPlacement.Left };
 
     /// <summary>Операция с ответственным.</summary>
     [Parameter] public EquipmentResponsibleDialogMode Mode { get; set; }
@@ -116,6 +114,9 @@
 
     /// <summary>Действующий сотрудник при изъятии.</summary>
     [Parameter] public int? CurrentEmployeeId { get; set; }
+
+    /// <summary>Отображаемое имя действующего сотрудника.</summary>
+    [Parameter] public string? CurrentEmployeeName { get; set; }
 
     /// <summary>Локальное время браузера на момент открытия; используется без <see cref="GetNow"/>.</summary>
     [Parameter] public DateTime Now { get; set; } = DateTime.Now;
@@ -164,6 +165,9 @@
         _ => "Изменение ответственного",
     };
     private string ActionText => Mode == EquipmentResponsibleDialogMode.Withdraw ? "Изъять" : "OK";
+    private string CurrentEmployeeDisplay => !string.IsNullOrWhiteSpace(CurrentEmployeeName)
+        ? CurrentEmployeeName
+        : CurrentEmployeeId is null ? "Не указан" : $"#{CurrentEmployeeId}";
     private Func<Employee, Task>? EmployeeViewItem =>
         !string.IsNullOrWhiteSpace(Configuration["URI_user_form"]) ? OpenEmployeeViewAsync : null;
 

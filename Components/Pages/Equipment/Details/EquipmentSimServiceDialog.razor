@@ -17,7 +17,6 @@
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Тип услуги:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.ServiceTypeId != baseline.ServiceTypeId)">
                     <ClayDropDownList TItem="SimServiceType" TValue="string"
                                       Items="Types"
@@ -29,36 +28,40 @@
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Название:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.ServiceName != baseline.ServiceName)" RawBaseline="@(baseline is null ? null : baseline.ServiceName ?? string.Empty)">
                     <ClayTextBox @bind-Value="Value.ServiceName" Options="_nameOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Подключена:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.DateFrom?.Date != baseline.DateFrom?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.DateFrom)?.ToString(_fromOptions.DateFormat) ?? string.Empty)">
                     <ClayDatePicker @bind-Value="Value.DateFrom" Options="_fromOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Прекращена:</span>
-                <ClayFieldChange Changed="@(baseline is not null && Value.DateTo?.Date != baseline.DateTo?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.DateTo)?.ToString(new ClayDatePickerOptions().DateFormat) ?? string.Empty)">
-                    <ClayDatePicker @bind-Value="Value.DateTo" />
+                <ClayFieldChange Changed="@(baseline is not null && Value.DateTo?.Date != baseline.DateTo?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.DateTo)?.ToString(_toOptions.DateFormat) ?? string.Empty)">
+                    <ClayDatePicker @bind-Value="Value.DateTo" Options="_toOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Включение:</span>
+                <ClayField Options="_activationFieldOptions">
                 <ClayFieldChange Changed="@(baseline is not null && Value.ActivationCost != baseline.ActivationCost)" RawBaseline="@(baseline is null ? null : ((decimal?)baseline.ActivationCost)?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? string.Empty)">
                     <ClayNumber Value="@((decimal?)Value.ActivationCost)" ValueChanged="value => Value.ActivationCost = value ?? 0" Options="_costOptions" />
                 </ClayFieldChange>
-                <span class="equipment-ins-label">В день:</span>
+                </ClayField>
+            </div>
+            <div class="equipment-ins-row">
+                <ClayField Options="_dailyFieldOptions">
                 <ClayFieldChange Changed="@(baseline is not null && Value.DailyCost != baseline.DailyCost)" RawBaseline="@(baseline is null ? null : ((decimal?)baseline.DailyCost)?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? string.Empty)">
                     <ClayNumber Value="@((decimal?)Value.DailyCost)" ValueChanged="value => Value.DailyCost = value ?? 0" Options="_costOptions" />
                 </ClayFieldChange>
-                <span class="equipment-ins-label">В месяц:</span>
+                </ClayField>
+            </div>
+            <div class="equipment-ins-row">
+                <ClayField Options="_monthlyFieldOptions">
                 <ClayFieldChange Changed="@(baseline is not null && Value.MonthlyCost != baseline.MonthlyCost)" RawBaseline="@(baseline is null ? null : ((decimal?)baseline.MonthlyCost)?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? string.Empty)">
                     <ClayNumber Value="@((decimal?)Value.MonthlyCost)" ValueChanged="value => Value.MonthlyCost = value ?? 0" Options="_costOptions" />
                 </ClayFieldChange>
+                </ClayField>
             </div>
         </ClayEditorFocusScope>
     </DialogContent>
@@ -71,10 +74,14 @@
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClayDropDownListOptions _typeOptions = new() { AdvanceFocusOnSelection = true, DraftKey = "sim-service.type" };
-    private readonly ClayTextBoxOptions _nameOptions = new() { MaxLength = 100, DraftKey = "sim-service.name" };
-    private readonly ClayDatePickerOptions _fromOptions = new() { Required = true, DraftKey = "sim-service.from" };
+    private readonly ClayDropDownListOptions _typeOptions = new() { Label = "Тип услуги", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, DraftKey = "sim-service.type" };
+    private readonly ClayTextBoxOptions _nameOptions = new() { Label = "Название", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 100, DraftKey = "sim-service.name" };
+    private readonly ClayDatePickerOptions _fromOptions = new() { Label = "Подключена", LabelPlacement = ClayLabelPlacement.Left, Required = true, DraftKey = "sim-service.from" };
+    private readonly ClayDatePickerOptions _toOptions = new() { Label = "Прекращена", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "sim-service.to" };
     private readonly ClayNumberOptions _costOptions = new() { Precision = 2, DraftKey = "sim-service.cost" };
+    private readonly ClayFieldOptions _activationFieldOptions = new() { Label = "Включение", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _dailyFieldOptions = new() { Label = "В день", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _monthlyFieldOptions = new() { Label = "В месяц", Placement = ClayLabelPlacement.Left };
 
     /// <summary>Редактируемая услуга.</summary>
     [Parameter] public EquipmentSimService Value { get; set; } = new();

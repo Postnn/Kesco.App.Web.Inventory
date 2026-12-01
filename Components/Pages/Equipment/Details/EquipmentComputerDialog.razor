@@ -20,7 +20,7 @@
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">RAM, Мб:</span>
+                <ClayField Options="_ramFieldOptions">
                 @{ var ramOriginal = OpeningComponents("$ram", "$ramSlots"); }
                 <ClayFieldChange Changed="@(ramOriginal is not null && !ramOriginal.Keys.Order().SequenceEqual(RamSlots.Order()))">
                     <div class="equipment-computer-components clay-collection-field">
@@ -46,9 +46,10 @@
                         }
                     </div>
                 </ClayFieldChange>
+                </ClayField>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">HD, Гб:</span>
+                <ClayField Options="_hdFieldOptions">
                 @{ var hdOriginal = OpeningComponents("$hd", "$hdSlots"); }
                 <ClayFieldChange Changed="@(hdOriginal is not null && !hdOriginal.Keys.Order().SequenceEqual(HdSlots.Order()))">
                     <div class="equipment-computer-components clay-collection-field">
@@ -72,9 +73,10 @@
                         }
                     </div>
                 </ClayFieldChange>
+                </ClayField>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">SSD, Гб:</span>
+                <ClayField Options="_ssdFieldOptions">
                 @{ var ssdOriginal = OpeningComponents("$ssd", "$ssdSlots"); }
                 <ClayFieldChange Changed="@(ssdOriginal is not null && !ssdOriginal.Keys.Order().SequenceEqual(SsdSlots.Order()))">
                     <div class="equipment-computer-components clay-collection-field">
@@ -98,45 +100,46 @@
                         }
                     </div>
                 </ClayFieldChange>
+                </ClayField>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Конфигурация 1:</span>
+                <ClayField Options="_configuration1FieldOptions">
                 <div class="equipment-computer-configuration">
                     <ClayFieldChange Changed="@IsFieldChanged(nameof(Configuration1Id), Configuration1Id)">
                         <ClayDropDownList TItem="StandardConfiguration" TValue="int?"
                                           Items="Configurations"
                                           ValueSelector="@(item => (int?)item.Id)"
                                           TextSelector="@(item => item.Name)"
-                                          @bind-Value="Configuration1Id" Options="_configurationOptions" />
+                                          Value="Configuration1Id" ValueChanged="OnConfiguration1IdChanged" Options="_configurationOptions" />
                     </ClayFieldChange>
                     <ClayFieldChange Changed="@IsFieldChanged(nameof(Configuration1Date), Configuration1Date)" RawBaseline="@OpeningFieldDate(nameof(Configuration1Date), new ClayDatePickerOptions().DateFormat)">
-                        <ClayDatePicker @bind-Value="Configuration1Date" />
+                        <ClayDatePicker Value="Configuration1Date" ValueChanged="OnConfiguration1DateChanged" />
                     </ClayFieldChange>
                 </div>
+                </ClayField>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Конфигурация 2:</span>
+                <ClayField Options="_configuration2FieldOptions">
                 <div class="equipment-computer-configuration">
                     <ClayFieldChange Changed="@IsFieldChanged(nameof(Configuration2Id), Configuration2Id)">
                         <ClayDropDownList TItem="StandardConfiguration" TValue="int?"
                                           Items="Configurations"
                                           ValueSelector="@(item => (int?)item.Id)"
                                           TextSelector="@(item => item.Name)"
-                                          @bind-Value="Configuration2Id" Options="_configurationOptions" />
+                                          Value="Configuration2Id" ValueChanged="OnConfiguration2IdChanged" Options="_configurationOptions" />
                     </ClayFieldChange>
                     <ClayFieldChange Changed="@IsFieldChanged(nameof(Configuration2Date), Configuration2Date)" RawBaseline="@OpeningFieldDate(nameof(Configuration2Date), new ClayDatePickerOptions().DateFormat)">
-                        <ClayDatePicker @bind-Value="Configuration2Date" />
+                        <ClayDatePicker Value="Configuration2Date" ValueChanged="OnConfiguration2DateChanged" />
                     </ClayFieldChange>
                 </div>
+                </ClayField>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Лицензия:</span>
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(License), License)" RawBaseline="@OpeningFieldText(nameof(License))">
                     <ClayTextBox @bind-Value="License" Options="_licenseOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Примечания:</span>
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(Notes), Notes)" RawBaseline="@OpeningFieldText(nameof(Notes))">
                     <ClayTextArea @bind-Value="Notes" Options="_notesOptions" />
                 </ClayFieldChange>
@@ -159,8 +162,13 @@
     private readonly ClayNumberOptions _ramTombstoneOptions = new() { Disabled = true, DraftKey = "computer.ram" };
     private readonly ClayNumberOptions _ssdTombstoneOptions = new() { Disabled = true, DraftKey = "computer.ssd" };
     private readonly ClayNumberOptions _diskTombstoneOptions = new() { Disabled = true, DraftKey = "computer.hd" };
-    private readonly ClayTextBoxOptions _licenseOptions = new() { MaxLength = 50, DraftKey = "computer.license" };
-    private readonly ClayTextAreaOptions _notesOptions = new() { MaxLength = 300, Lines = 3, DraftKey = "computer.notes" };
+    private readonly ClayTextBoxOptions _licenseOptions = new() { Label = "Лицензия", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 50, DraftKey = "computer.license" };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "computer.notes" };
+    private readonly ClayFieldOptions _ramFieldOptions = new() { Label = "RAM, Мб", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _hdFieldOptions = new() { Label = "HD, Гб", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _ssdFieldOptions = new() { Label = "SSD, Гб", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _configuration1FieldOptions = new() { Label = "Конфигурация 1", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _configuration2FieldOptions = new() { Label = "Конфигурация 2", Placement = ClayLabelPlacement.Left };
     private bool _initialized;
     private string? _loadError;
 
@@ -236,9 +244,40 @@
     internal HashSet<int> DeletedHdSlots { get; } = [];
     internal HashSet<int> DeletedSsdSlots { get; } = [];
 
+    private void UpdateConfigurationRequirements()
+    {
+        _configuration1FieldOptions.Required = Configuration1Id is not null || Configuration1Date is not null || Configuration2Id is not null;
+        _configuration2FieldOptions.Required = Configuration2Id is not null || Configuration2Date is not null;
+    }
+
+    private void OnConfiguration1IdChanged(int? value)
+    {
+        Configuration1Id = value;
+        UpdateConfigurationRequirements();
+    }
+
+    private void OnConfiguration1DateChanged(DateTime? value)
+    {
+        Configuration1Date = value;
+        UpdateConfigurationRequirements();
+    }
+
+    private void OnConfiguration2IdChanged(int? value)
+    {
+        Configuration2Id = value;
+        UpdateConfigurationRequirements();
+    }
+
+    private void OnConfiguration2DateChanged(DateTime? value)
+    {
+        Configuration2Date = value;
+        UpdateConfigurationRequirements();
+    }
+
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        UpdateConfigurationRequirements();
         if (_initialized)
             return;
         _initialized = true;
@@ -312,7 +351,11 @@
     }
 
     /// <inheritdoc />
-    protected override void OnDraftStateRestored() => _loadError = null;
+    protected override void OnDraftStateRestored()
+    {
+        _loadError = null;
+        UpdateConfigurationRequirements();
+    }
 
     private async Task Apply()
     {

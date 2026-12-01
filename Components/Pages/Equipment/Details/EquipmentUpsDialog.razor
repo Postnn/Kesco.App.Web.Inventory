@@ -31,7 +31,6 @@
             <MudAlert Severity="Severity.Info">Признак «Выключение настроено» доступен только для компьютеров. Для другого оборудования значение доступно только для чтения.</MudAlert>
         }
         <div class="equipment-ins-row">
-            <span class="equipment-ins-label">Сервер:</span>
             <ClaySelect TItem="UpsEquipmentLookup" TValue="int?"
                         DataSource="ServerSource"
                         ValueSelector="@(item => (int?)item.Id)"
@@ -115,7 +114,7 @@
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClayToolbarButtonOptions _addButtonOptions = new() { Text = "Добавить" };
-    private readonly ClaySelectOptions _serverOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите сервер", DraftKey = "ups.server" };
+    private readonly ClaySelectOptions _serverOptions = new() { Label = "Сервер", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите сервер", DraftKey = "ups.server" };
     private readonly ClayGridOptions _serverGridOptions = SectionOptions("ups-servers", "Нет серверов", false);
     private readonly ClayGridOptions _testGridOptions = SectionOptions("ups-tests", "Нет тестов", true);
 
@@ -356,7 +355,7 @@
             if (!IsEditorCurrent())
                 return;
             var reference = await DialogService.ShowExAsync<EquipmentUpsTestDialog>("Тестирование UPS", parameters,
-                new DialogOptionsEx { DragMode = MudDialogDragMode.Simple,
+                new DialogOptionsEx { MaxWidth = MaxWidth.Medium, FullWidth = true, DragMode = MudDialogDragMode.Simple,
                     CloseButton = CreateTestCancellation is null, CloseOnEscapeKey = CreateTestCancellation is null,
                     BackdropClick = CreateTestCancellation is null });
             var result = await reference.Result;

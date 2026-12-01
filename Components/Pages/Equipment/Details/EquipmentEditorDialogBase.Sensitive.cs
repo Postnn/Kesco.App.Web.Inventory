@@ -67,7 +67,7 @@ public abstract partial class EquipmentEditorDialogBase<TDraft>
 
     private async Task<bool> CheckSensitiveLeaseAsync(long? lease)
     {
-        if (lease is null) return !SensitiveCancellationRoot.HasValue;
+        if (lease is null) return _sensitiveModule is null || !SensitiveCancellationRoot.HasValue;
         try
         {
             return _sensitiveModule is { } module && await module.InvokeAsync<bool>(

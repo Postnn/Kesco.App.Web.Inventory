@@ -76,14 +76,9 @@
                 <div class="equipment-ins-fields">
                     <div class="equipment-ins-row">
                         <span class="equipment-ins-label">Дата поступления:</span>
-                        <div class="equipment-ins-date">
-                            <ClayFieldChange Changed="@(baseline is not null && baseline.Date != _receiptDate)">
-                                <ClayDatePicker @bind-Value="_receiptDate" Options="_dateOptions" />
-                            </ClayFieldChange>
-                            <ClayFieldChange Changed="@(baseline is not null && baseline.Time != _receiptTime)">
-                                <ClayTime @bind-Value="_receiptTime" Options="_timeOptions" />
-                            </ClayFieldChange>
-                        </div>
+                        <ClayDateTime @bind-Date="_receiptDate" @bind-Time="_receiptTime" Options="_receiptOptions"
+                                      DateModified="@(baseline is not null && baseline.Date != _receiptDate)"
+                                      TimeModified="@(baseline is not null && baseline.Time != _receiptTime)" />
                     </div>
                     <div class="equipment-ins-row">
                         <span class="equipment-ins-label">Тип:</span>

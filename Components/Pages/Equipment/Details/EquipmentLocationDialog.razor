@@ -24,7 +24,6 @@
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Расположение:</span>
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(LocationId), LocationId)" WatchLookupRaw="true">
                     <ClaySelect TItem="LocationLookup" TValue="int?"
                                 DataSource="LocationSource"
@@ -47,20 +46,15 @@
                 </MudAlert>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">С:</span>
-                <div class="equipment-ins-date">
-                    <ClayFieldChange Changed="@IsFieldChanged(nameof(FromDate), FromDate)" RawBaseline="@OpeningFieldDate(nameof(FromDate), _fromDateOptions.DateFormat)">
-                        <ClayDatePicker @bind-Value="FromDate" Options="_fromDateOptions" />
-                    </ClayFieldChange>
-                    <ClayFieldChange Changed="@IsFieldChanged(nameof(FromTime), FromTime)" RawBaseline="@OpeningFieldTime(nameof(FromTime), _fromTimeOptions.TimeFormat)">
-                        <ClayTime @bind-Value="FromTime" Options="_fromTimeOptions" />
-                    </ClayFieldChange>
-                </div>
+                <ClayDateTime @bind-Date="FromDate" @bind-Time="FromTime" Options="_fromOptions"
+                              DateModified="@IsFieldChanged(nameof(FromDate), FromDate)"
+                              TimeModified="@IsFieldChanged(nameof(FromTime), FromTime)"
+                              DateRawBaseline="@OpeningFieldDate(nameof(FromDate), _fromOptions.DateFormat)"
+                              TimeRawBaseline="@OpeningFieldTime(nameof(FromTime), _fromOptions.TimeFormat)" />
             </div>
             @if (ResponsibleRequired)
             {
                 <div class="equipment-ins-row">
-                    <span class="equipment-ins-label">Ответственный:</span>
                     <ClayFieldChange Changed="@IsFieldChanged(nameof(EmployeeId), EmployeeId)" WatchLookupRaw="true">
                         <ClaySelect TItem="Employee" TValue="int?"
                                     DataSource="EmployeeSource"
@@ -73,13 +67,11 @@
                 </div>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Срок возврата:</span>
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(ReturnDate), ReturnDate)" RawBaseline="@OpeningFieldDate(nameof(ReturnDate), _returnDateOptions.DateFormat)">
                     <ClayDatePicker @bind-Value="ReturnDate" Options="_returnDateOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Примечания:</span>
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(Notes), Notes)" RawBaseline="@OpeningFieldText(nameof(Notes))">
                     <ClayTextArea @bind-Value="Notes" Options="_notesOptions" />
                 </ClayFieldChange>
@@ -95,12 +87,11 @@
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClaySelectOptions _locationOptions = new() { AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите расположение", DraftKey = "location.location" };
-    private readonly ClaySelectOptions _employeeOptions = new() { AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите сотрудника", DraftKey = "location.employee" };
-    private readonly ClayDatePickerOptions _fromDateOptions = new() { Required = true, DraftKey = "location.from-date" };
-    private readonly ClayTimeOptions _fromTimeOptions = new() { Required = true, DraftKey = "location.from-time" };
-    private readonly ClayDatePickerOptions _returnDateOptions = new() { DraftKey = "location.return-date" };
-    private readonly ClayTextAreaOptions _notesOptions = new() { MaxLength = 300, Lines = 3, DraftKey = "location.notes" };
+    private readonly ClaySelectOptions _locationOptions = new() { Label = "Расположение", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите расположение", DraftKey = "location.location" };
+    private readonly ClaySelectOptions _employeeOptions = new() { Label = "Ответственный", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите сотрудника", DraftKey = "location.employee" };
+    private readonly ClayDateTimeOptions _fromOptions = new() { Label = "С", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "location.from-date", TimeDraftKey = "location.from-time" };
+    private readonly ClayDatePickerOptions _returnDateOptions = new() { Label = "Срок возврата", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "location.return-date" };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "location.notes" };
     private IReadOnlyList<EquipmentWorkplaceAdvisoryItem> _advisories = [];
     private string? _advisoryError;
     private int _advisoryVersion;
@@ -187,10 +178,8 @@
     protected override void OnParametersSet()
     {
         _locationOptions.ReadOnly = IsEdit;
-        _fromDateOptions.ReadOnly = IsEdit;
-        _fromDateOptions.Disabled = IsEdit;
-        _fromTimeOptions.ReadOnly = IsEdit;
-        _fromTimeOptions.Disabled = IsEdit;
+        _fromOptions.ReadOnly = IsEdit;
+        _fromOptions.Disabled = IsEdit;
         if (!_originalInitialized && (Original is not null || FreshOriginal is not null))
         {
             Original ??= EquipmentPeriodOriginal.FromLocation(FreshOriginal!, FreshOriginalActive);

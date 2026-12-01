@@ -20,7 +20,6 @@
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">ПО:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.SoftwareId != baseline.SoftwareId)" WatchLookupRaw="true">
                     <ClaySelect TItem="SoftwareEquipmentLookup" TValue="int?"
                                 DataSource="SoftwareSource"
@@ -32,31 +31,26 @@
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Установлено:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.Installed != baseline.Installed)" RawBaseline="@(baseline is null ? null : baseline.Installed ?? string.Empty)">
                     <ClayTextBox @bind-Value="Value.Installed" Options="_installedOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Дистрибутив:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.Distribution != baseline.Distribution)" RawBaseline="@(baseline is null ? null : baseline.Distribution ?? string.Empty)">
                     <ClayTextBox @bind-Value="Value.Distribution" Options="_distributionOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Установлено с:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.InstalledAt?.Date != baseline.InstalledAt?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.InstalledAt)?.ToString(_installedAtOptions.DateFormat) ?? string.Empty)">
                     <ClayDatePicker @bind-Value="Value.InstalledAt" Options="_installedAtOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Деинсталлировано:</span>
-                <ClayFieldChange Changed="@(baseline is not null && Value.UninstalledAt?.Date != baseline.UninstalledAt?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.UninstalledAt)?.ToString(new ClayDatePickerOptions().DateFormat) ?? string.Empty)">
-                    <ClayDatePicker Value="Value.UninstalledAt" ValueChanged="OnUninstalledAtChanged" />
+                <ClayFieldChange Changed="@(baseline is not null && Value.UninstalledAt?.Date != baseline.UninstalledAt?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.UninstalledAt)?.ToString(_uninstalledAtOptions.DateFormat) ?? string.Empty)">
+                    <ClayDatePicker Value="Value.UninstalledAt" ValueChanged="OnUninstalledAtChanged" Options="_uninstalledAtOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Примечания:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.Notes != baseline.Notes)" RawBaseline="@(baseline is null ? null : baseline.Notes ?? string.Empty)">
                     <ClayTextArea @bind-Value="Value.Notes" Options="_notesOptions" />
                 </ClayFieldChange>
@@ -72,11 +66,12 @@
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClaySelectOptions _softwareOptions = new() { AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите программное обеспечение", DraftKey = "software.software" };
-    private readonly ClayTextBoxOptions _installedOptions = new() { Required = true, MaxLength = 100, DraftKey = "software.installed" };
-    private readonly ClayTextBoxOptions _distributionOptions = new() { Required = true, MaxLength = 100, DraftKey = "software.distribution" };
-    private readonly ClayDatePickerOptions _installedAtOptions = new() { Required = true, DraftKey = "software.installed-at" };
-    private readonly ClayTextAreaOptions _notesOptions = new() { MaxLength = 300, Lines = 3, DraftKey = "software.notes" };
+    private readonly ClaySelectOptions _softwareOptions = new() { Label = "ПО", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите программное обеспечение", DraftKey = "software.software" };
+    private readonly ClayTextBoxOptions _installedOptions = new() { Label = "Установлено", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 100, DraftKey = "software.installed" };
+    private readonly ClayTextBoxOptions _distributionOptions = new() { Label = "Дистрибутив", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 100, DraftKey = "software.distribution" };
+    private readonly ClayDatePickerOptions _installedAtOptions = new() { Label = "Установлено с", LabelPlacement = ClayLabelPlacement.Left, Required = true, DraftKey = "software.installed-at" };
+    private readonly ClayDatePickerOptions _uninstalledAtOptions = new() { Label = "Деинсталлировано", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "software.uninstalled-at" };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "software.notes" };
 
     /// <summary>Редактируемая запись установки.</summary>
     [Parameter] public EquipmentSoftwareInstallation Value { get; set; } = new();

@@ -359,6 +359,8 @@
                         <section class="phone-form-section" data-clay-editor-exclude>
                             <ClayField Options="_equipmentFieldOptions">
                             <div>
+                                @if (_relations.Equipment.Count > 0)
+                                {
                                 <ClayGrid TEntity="PhoneEquipmentLink" Items="_relations.Equipment" Options="_equipmentGridOptions"
                                           RowClass="EquipmentReturnRowClass">
                                     <ColumnDefs>
@@ -406,6 +408,7 @@
                                         <ClayButton Icon="@Icons.Material.Filled.Delete" Text="Удалить связь" Disabled="@(!_availability.Equipment.IsEditable || !_canEdit)" OnClick="@(() => RemoveEquipmentAsync(item))" />
                                     </RowActions>
                                 </ClayGrid>
+                                }
                                 <ClaySelect @key="_equipmentSelectVersion" TItem="PhoneEquipmentLookup" TValue="PhoneEquipmentKey" DataSource="EquipmentSource"
                                             ValueSelector="@(item => item.Key)" TextSelector="@(item => item.Name)"
                                             Value="_equipmentChoice" ValueChanged="OnEquipmentChoiceChanged"

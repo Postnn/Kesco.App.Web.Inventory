@@ -23,24 +23,19 @@
             <MudAlert Severity="Severity.Error">@_error</MudAlert>
         }
         <div class="equipment-ins-row">
-            <span class="equipment-ins-label">Дата и время:</span>
-            <div class="equipment-ins-date">
-                <ClayFieldChange Changed="@(baseline is not null && Date?.Date != baseline.Date?.Date)" RawBaseline="@(baseline is null ? null : (baseline.Date?.ToString(_dateOptions.DateFormat) ?? string.Empty))">
-                    <ClayDatePicker @bind-Value="Date" Options="_dateOptions" />
-                </ClayFieldChange>
-                <ClayFieldChange Changed="@(baseline is not null && Time != baseline.Time)" RawBaseline="@(baseline is null ? null : (baseline.Time is { } time ? DateTime.Today.Add(time).ToString(_timeOptions.TimeFormat) : string.Empty))">
-                    <ClayTime @bind-Value="Time" Options="_timeOptions" />
-                </ClayFieldChange>
-            </div>
+            <ClayDateTime @bind-Date="Date" @bind-Time="Time" Options="_dateTimeOptions"
+                          DateModified="@(baseline is not null && Date?.Date != baseline.Date?.Date)"
+                          TimeModified="@(baseline is not null && Time != baseline.Time)"
+                          DateRawBaseline="@(baseline is null ? null : (baseline.Date?.ToString(_dateTimeOptions.DateFormat) ?? string.Empty))"
+                          TimeRawBaseline="@(baseline is null ? null : (baseline.Time is { } time ? DateTime.Today.Add(time).ToString(_dateTimeOptions.TimeFormat) : string.Empty))" />
         </div>
         <div class="equipment-ins-row">
-            <span class="equipment-ins-label">Время батарей:</span>
             <ClayFieldChange Changed="@(baseline is not null && Value.BatteryTime != baseline.BatteryTime)" RawBaseline="@(baseline is null ? null : (baseline.BatteryTime.ToString(System.Globalization.CultureInfo.CurrentCulture)))">
                 <ClayNumber Value="@((decimal?)Value.BatteryTime)" ValueChanged="value => Value.BatteryTime = (int)(value ?? 0)" Options="_batteryOptions" />
             </ClayFieldChange>
         </div>
         <div class="equipment-ins-row">
-            <span class="equipment-ins-label">Серверы:</span>
+            <ClayField Options="_serversFieldOptions">
             <div>
                 @if (UncheckedServerNames.Count > 0)
                 {
@@ -60,9 +55,9 @@
                     </RowActions>
                 </ClayGrid>
             </div>
+            </ClayField>
         </div>
         <div class="equipment-ins-row">
-            <span class="equipment-ins-label">Ошибки:</span>
             <ClayFieldChange Changed="@(baseline is not null && (Value.Issues ?? string.Empty) != (baseline.Issues ?? string.Empty))" RawBaseline="@(baseline is null ? null : (baseline.Issues ?? string.Empty))">
                 <ClayTextArea @bind-Value="Value.Issues" Options="_issuesOptions" />
             </ClayFieldChange>
@@ -79,9 +74,8 @@
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClayDatePickerOptions _dateOptions = new() { Required = true, DraftKey = "ups-test.date" };
-    private readonly ClayTimeOptions _timeOptions = new() { Required = true, DraftKey = "ups-test.time" };
-    private readonly ClayNumberOptions _batteryOptions = new() { Required = true, Min = 0, DraftKey = "ups-test.battery" };
+    private readonly ClayDateTimeOptions _dateTimeOptions = new() { Label = "Дата и время", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "ups-test.date", TimeDraftKey = "ups-test.time" };
+    private readonly ClayNumberOptions _batteryOptions = new() { Label = "Время батарей", LabelPlacement = ClayLabelPlacement.Left, Required = true, Min = 0, DraftKey = "ups-test.battery" };
     private readonly ClayGridOptions _serverGridOptions = new()
     {
         Id = "ups-test-servers",
@@ -94,7 +88,8 @@
         AllowSorting = false,
         ColumnMenuMode = ColumnMenuMode.Hidden,
     };
-    private readonly ClayTextAreaOptions _issuesOptions = new() { MaxLength = 4000, Lines = 3, DraftKey = "ups-test.issues" };
+    private readonly ClayTextAreaOptions _issuesOptions = new() { Label = "Ошибки", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 4000, Lines = 3, DraftKey = "ups-test.issues" };
+    private readonly ClayFieldOptions _serversFieldOptions = new() { Label = "Серверы", Placement = ClayLabelPlacement.Left };
     private readonly List<UpsTestServerSelectionItem> _selectedServers = [];
     private bool _selectionInitialized;
     private string? _error;
@@ -210,7 +205,8 @@
                 var parameters = new DialogParameters<ClayEditorCancelDialog>();
                 if (Original.Id == 0)
                     parameters.Add(dialog => dialog.ResetText, "Отменить мои изменения и начать заново");
-                var question = await CancellationDialogs.ShowAsync<ClayEditorCancelDialog>("Отмена изменений", parameters);
+                var question = await CancellationDialogs.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений", parameters,
+                    new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseButton = true, CloseOnEscapeKey = true });
                 var result = await question.Result;
                 if (!Current() || result is not { Canceled: false, Data: ClayEditorCancelChoice selected } ||
                     selected == ClayEditorCancelChoice.Continue)

@@ -22,25 +22,23 @@
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Логин:</span>
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(Login), Login)" RawBaseline="@OpeningFieldText(nameof(Login))">
                     <ClayTextBox Value="Login" ValueChanged="OnLoginChanged" Options="_loginOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Пароль:</span>
                 <ClayTextBox @bind-Value="Password" Options="_passwordOptions" />
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Права:</span>
+                <ClayField Options="_rightsFieldOptions">
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(LimitedRights), LimitedRights)">
                     <ClayCheckbox @bind-State="LimitedRights" Label="Ограниченные права" />
                 </ClayFieldChange>
+                </ClayField>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Примечание:</span>
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(Notes), Notes)" RawBaseline="@OpeningFieldText(nameof(Notes))">
-                    <ClayTextBox @bind-Value="Notes" Options="_notesOptions" />
+                    <ClayTextArea @bind-Value="Notes" Options="_notesOptions" />
                 </ClayFieldChange>
             </div>
         </ClayEditorFocusScope>
@@ -64,9 +62,10 @@
 
     /// <inheritdoc />
     protected override ElementReference? SensitiveCancellationRoot => _sensitiveCancelRoot;
-    private readonly ClayTextBoxOptions _loginOptions = new() { Required = true, MaxLength = 50, DraftKey = "account.login" };
-    private readonly ClayTextBoxOptions _passwordOptions = new() { MaxLength = 128, InputType = InputType.Password, ReadOnly = true, Disabled = true };
-    private readonly ClayTextBoxOptions _notesOptions = new() { MaxLength = 300, DraftKey = "account.notes" };
+    private readonly ClayTextBoxOptions _loginOptions = new() { Label = "Логин", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 50, DraftKey = "account.login" };
+    private readonly ClayTextBoxOptions _passwordOptions = new() { Label = "Пароль", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 128, InputType = InputType.Password, ReadOnly = true, Disabled = true };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечание", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "account.notes" };
+    private readonly ClayFieldOptions _rightsFieldOptions = new() { Label = "Права", Placement = ClayLabelPlacement.Left };
     private bool _loading = true;
     private bool _readFailed;
     private bool _readinessInFlight;

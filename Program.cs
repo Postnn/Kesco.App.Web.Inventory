@@ -175,7 +175,12 @@ builder.Services.AddRazorComponents()
 
 // MudBlazor
 builder.Services.AddMudServices();
-builder.Services.AddMudExtensions(cfg => cfg.WithDefaultDialogOptions(d => d.DragMode = MudDialogDragMode.Simple));
+builder.Services.AddMudExtensions(cfg => cfg.WithDefaultDialogOptions(d =>
+{
+    d.DragMode = MudDialogDragMode.Simple;
+    d.Animations = [];
+    d.AnimateClose = false;
+}));
 
 // HttpContext для User.Identity
 builder.Services.AddHttpContextAccessor();
