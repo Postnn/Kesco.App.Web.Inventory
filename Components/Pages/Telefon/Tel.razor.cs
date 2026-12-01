@@ -7,6 +7,7 @@ using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Components.Presence;
 using Clayzor.Lib.Web.Controls.Components.Grid;
 using Clayzor.Lib.Web.Controls.Components.Select;
+using Clayzor.Lib.Web.Controls.Services;
 using Clayzor.Lib.Web.DBSelect.Phones;
 using Kesco.App.Web.Inventory.Components.Pages.Equipment;
 using Kesco.App.Web.Inventory.Components.Pages.Equipment.Details;
@@ -25,25 +26,31 @@ public partial class Tel : IDisposable, IAsyncDisposable
 {
     private readonly CancellationTokenSource _pageCts = new();
     private readonly ClayEntityFormOptions _entityFormOptions = new() { Class = "phone-form equipment-form", MaxWidth = "100%" };
-    private readonly ClayTextBoxOptions _numberOptions = new() { DraftKey = "tel.number", Required = true, RequiredError = "Укажите номер", MaxLength = 4, Immediate = false };
-    private readonly ClayTextBoxOptions _quickCallOptions = new() { DraftKey = "tel.quick-call", MaxLength = 50 };
-    private readonly ClayTextBoxOptions _autoDialOptions = new() { DraftKey = "tel.auto-dial", MaxLength = 50 };
+    private readonly ClayTextBoxOptions _numberOptions = new() { Label = "Номер телефона", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.number", Required = true, RequiredError = "Укажите номер", MaxLength = 4, Immediate = false };
+    private readonly ClayTextBoxOptions _quickCallOptions = new() { Label = "Переадресация", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.quick-call", MaxLength = 50 };
+    private readonly ClayTextBoxOptions _autoDialOptions = new() { Label = "Номер автонабора", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.auto-dial", MaxLength = 50 };
     private readonly ClayTextBoxOptions _parallelQuickOptions = new() { DraftKey = "tel.parallel-quick", MaxLength = 50, Placeholder = "Номер параллельного вызова" };
-    private readonly ClayTextBoxOptions _connectedOptions = new() { DraftKey = "tel.connected", MaxLength = 100 };
-    private readonly ClayTextBoxOptions _atsDescriptionOptions = new() { DraftKey = "tel.ats-description", MaxLength = 100 };
-    private readonly ClayTextAreaOptions _notesOptions = new() { DraftKey = "tel.notes", MaxLength = 300, Lines = 3 };
+    private readonly ClayTextBoxOptions _connectedOptions = new() { Label = "Подключено", DraftKey = "tel.connected", MaxLength = 100 };
+    private readonly ClayTextBoxOptions _atsDescriptionOptions = new() { Label = "Описание АТС", DraftKey = "tel.ats-description", MaxLength = 100 };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", DraftKey = "tel.notes", MaxLength = 300, Lines = 3 };
     private readonly ClayDatePickerOptions _returnDateOptions = new() { DraftKey = "tel.return-date" };
-    private readonly ClaySelectOptions _stationOptions = new() { DraftKey = "tel.station", AdvanceFocusOnSelection = true, Required = true, RequiredError = "Выберите станцию", AutoSelectSingle = true, MaxItems = 100, Placeholder = "Выберите станцию" };
-    private readonly ClaySelectOptions _typeOptions = new() { DraftKey = "tel.type", AdvanceFocusOnSelection = true, Required = true, RequiredError = "Выберите тип", AutoSelectSingle = true, MaxItems = 20, Placeholder = "Выберите тип номера" };
-    private readonly ClaySelectOptions _employeeOptions = new() { DraftKey = "tel.employee", AdvanceFocusOnSelection = true, AutoSelectSingle = true, MaxItems = 50, Placeholder = "Выберите сотрудника" };
-    private readonly ClaySelectOptions _customerOptions = new() { DraftKey = "tel.customer", AdvanceFocusOnSelection = true, Required = true, RequiredError = "Выберите заказчика", AutoSelectSingle = true, MaxItems = 50, Placeholder = "Выберите заказчика" };
-    private readonly ClaySelectOptions _drivenOptions = new() { DraftKey = "tel.driven", AdvanceFocusOnSelection = true, AutoSelectSingle = true, MaxItems = 100, Placeholder = "Выберите ведущий номер" };
-    private readonly ClaySelectOptions _displayedOptions = new() { DraftKey = "tel.displayed", AdvanceFocusOnSelection = true, AutoSelectSingle = true, MaxItems = 100, Placeholder = "Выберите отображаемый номер" };
-    private readonly ClaySelectOptions _socketOptions = new() { DraftKey = "tel.socket", AdvanceFocusOnSelection = true, AutoSelectSingle = true, MaxItems = 50, Placeholder = "Выберите розетку" };
+    private readonly ClaySelectOptions _stationOptions = new() { Label = "Станция", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.station", AdvanceFocusOnSelection = true, Required = true, RequiredError = "Выберите станцию", AutoSelectSingle = true, MaxItems = 100, Placeholder = "Выберите станцию" };
+    private readonly ClaySelectOptions _typeOptions = new() { Label = "Тип номера", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.type", AdvanceFocusOnSelection = true, Required = true, RequiredError = "Выберите тип", AutoSelectSingle = true, MaxItems = 20, Placeholder = "Выберите тип номера" };
+    private readonly ClaySelectOptions _employeeOptions = new() { Label = "Сотрудник", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.employee", AdvanceFocusOnSelection = true, AutoSelectSingle = true, MaxItems = 50, Placeholder = "Выберите сотрудника" };
+    private readonly ClaySelectOptions _customerOptions = new() { Label = "Компания заказчик", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.customer", AdvanceFocusOnSelection = true, Required = true, RequiredError = "Выберите заказчика", AutoSelectSingle = true, MaxItems = 50, Placeholder = "Выберите заказчика" };
+    private readonly ClaySelectOptions _drivenOptions = new() { Label = "Ведомый от", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.driven", AdvanceFocusOnSelection = true, AutoSelectSingle = true, MaxItems = 100, Placeholder = "Выберите ведущий номер" };
+    private readonly ClaySelectOptions _displayedOptions = new() { Label = "Отображаемый от", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.displayed", AdvanceFocusOnSelection = true, AutoSelectSingle = true, MaxItems = 100, Placeholder = "Выберите отображаемый номер" };
+    private readonly ClaySelectOptions _socketOptions = new() { Label = "Розетка", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.socket", AdvanceFocusOnSelection = true, AutoSelectSingle = true, MaxItems = 50, Placeholder = "Выберите розетку" };
     private readonly ClaySelectOptions _groupChoiceOptions = new() { DraftKey = "tel.group-choice", AutoSelectSingle = true, MaxItems = 50, Placeholder = "Добавить номер в группу" };
     private readonly ClaySelectOptions _equipmentChoiceOptions = new() { DraftKey = "tel.equipment-choice", AutoSelectSingle = true, AlwaysShowAdvancedSearch = true, MaxItems = 50, Placeholder = "Добавить оборудование" };
-    private readonly ClayDropDownListOptions _portSelectOptions = new() { DraftKey = "tel.ats-port" };
-    private readonly ClayDropDownListOptions _pickupSelectOptions = new() { DraftKey = "tel.pickup-group" };
+    private readonly ClayDropDownListOptions _portSelectOptions = new() { Label = "Порт АТС", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.ats-port" };
+    private readonly ClayDropDownListOptions _pickupSelectOptions = new() { Label = "Группа перехвата", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "tel.pickup-group" };
+    private readonly ClayFieldOptions _parallelFieldOptions = new() { Label = "Параллельные вызовы", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _defaultFieldOptions = new() { Label = "Основной номер сотрудника", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _membershipsFieldOptions = new() { Label = "Входит в группы номеров", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _groupFieldOptions = new() { Label = "Члены группы", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _equipmentFieldOptions = new() { Label = "Оборудование", Placement = ClayLabelPlacement.Left };
+    private readonly ClayFieldOptions _returnDateFieldOptions = new() { Label = "Срок возврата", Placement = ClayLabelPlacement.Left };
     private readonly ClayRadioGroupOptions _servicesRadioOptions = new();
     private readonly ClayRadioGroupOptions _directoryRadioOptions = new();
     private readonly ClayGridOptions _parallelGridOptions = DetailGrid("phone-parallel-grid", "Нет параллельных вызовов");
@@ -100,6 +107,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
     private int _atsVersion;
     private int _atsEditVersion;
     private DateOnly _businessDay;
+    private int _clientOffsetMinutes;
     private bool _hasReturnDate;
     private bool _canEdit;
     private bool _loading = true;
@@ -133,6 +141,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         (!PhoneSaveBuilder.MainEquals(_originalPhone, _model) || _originalRelationsSnapshot != SnapshotRelations(_relations));
     private bool IsModified => _loaded && _model is not null && (HasPendingSync || HasUnsavedDraft);
     [Inject] private DbManager PresenceDb { get; set; } = null!;
+    [Inject] private ClayFormWindowService Windows { get; set; } = null!;
     private ((int Id, int CopyId) Route, int EmployeeId, ClayPresenceTarget Target)? _telPresence;
 
     private ClayPresenceTarget? GetPresenceTarget()
@@ -247,6 +256,8 @@ public partial class Tel : IDisposable, IAsyncDisposable
         try
         {
             if (!IsLoadCurrent()) return;
+            _businessDay = await ReadBusinessDayAsync();
+            if (!IsLoadCurrent()) return;
             var actor = await Service.GetCurrentUserAsync(await ReadPrincipalAsync(), _pageCts.Token);
             if (!IsLoadCurrent()) return;
             CurrentUser = actor;
@@ -304,7 +315,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
                 _telSubmittedFingerprint = null;
             PublishEditor(actor, canEdit, id, model, freshRelations, data?.Memberships ?? [], draft, dependencies);
         }
-        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
+        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or JSException or JSDisconnectedException)
         {
             if (!IsLoadCurrent()) return;
             _model = null;
@@ -578,7 +589,16 @@ public partial class Tel : IDisposable, IAsyncDisposable
         UpdateOptions(businessDay);
     }
 
-    private DateOnly ReadBusinessDay() => DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+    private DateOnly ReadBusinessDay() =>
+        DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime.AddMinutes(_clientOffsetMinutes));
+
+    private async Task<DateOnly> ReadBusinessDayAsync()
+    {
+        var utcNow = Clock.GetUtcNow().UtcDateTime;
+        var offset = await JS.InvokeAsync<int>("clayGridTimeZone.getOffsetMinutes", _pageCts.Token, utcNow.ToString("O"));
+        _clientOffsetMinutes = offset;
+        return DateOnly.FromDateTime(utcNow.AddMinutes(offset));
+    }
 
     private string? EquipmentReturnRowClass(PhoneEquipmentLink item) =>
         item.ReturnDate is { } date && DateOnly.FromDateTime(date) < _businessDay ? "equipment-overdue" : null;
@@ -838,7 +858,6 @@ public partial class Tel : IDisposable, IAsyncDisposable
     private async Task SaveAsync(bool closeAfterSave)
     {
         if (_model is null || CurrentUser is not { } actor || !_loaded || !_canEdit || _loading || _saving || _versionConflict || TelWriteBlocked || HasPendingSync) return;
-        var businessDay = ReadBusinessDay();
         var version = ++_operationVersion;
         var model = _model;
         var dispatched = false;
@@ -849,6 +868,10 @@ public partial class Tel : IDisposable, IAsyncDisposable
         await Task.Delay(100);
         try
         {
+            var businessDay = await ReadBusinessDayAsync();
+            if (!IsCurrent(version) || !ReferenceEquals(model, _model)) return;
+            _businessDay = businessDay;
+            UpdateOptions(businessDay);
             if (RejectUnacceptedParallel()) return;
             if (!IsModified || _deleted)
             {
@@ -1126,7 +1149,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private async Task CopyAsync()
     {
-        if (Id > 0) await JS.InvokeVoidAsync("clayOpen", $"/Telefon/Tel?copyId={Id}", "_blank");
+        if (Id > 0) await OpenFormAsync($"/Telefon/Tel?copyId={Id}", $"tel-copy:{Id}");
     }
 
     private async Task CloseAsync(long? approvedRevision = null)
@@ -1256,14 +1279,24 @@ public partial class Tel : IDisposable, IAsyncDisposable
             { dialog => dialog.Title, title }, { dialog => dialog.Message, message },
             { dialog => dialog.ConfirmText, "Да" }, { dialog => dialog.CancelText, "Нет" },
         };
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>(title, parameters);
+        var dialog = await DialogService.ShowExAsync<ConfirmDialog>(title, parameters,
+            new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, BackdropClick = false });
         var result = await dialog.Result;
         return result is not null && !result.Canceled && IsCurrent(version);
     }
 
-    private async Task OpenPhoneViewAsync(PhoneDirectoryItem item) => await JS.InvokeVoidAsync("clayOpen", PhoneUrl(item.Id), "_blank");
-    private async Task OpenEmployeeViewAsync(Employee item) => await JS.InvokeVoidAsync("clayOpen", EquipmentIns.BuildEditUrl(Configuration["URI_user_form"]!, item.Id), "_blank");
-    private async Task OpenStationViewAsync(PhoneStationLookup item) => await JS.InvokeVoidAsync("clayOpen", EquipmentUrl(item.EquipmentId), "_blank");
+    private async Task OpenFormAsync(string url, string formKey)
+    {
+        if (!await Windows.OpenAsync(Navigation.ToAbsoluteUri(url).AbsoluteUri, formKey, _pageCts.Token) && !_disposed)
+            _warningMessage = "Браузер заблокировал открытие карточки.";
+    }
+
+    private Task OpenPhoneCardAsync(int id) => OpenFormAsync(PhoneUrl(id), $"tel-form:{id}");
+    private Task OpenEquipmentCardAsync(int id) => OpenFormAsync(EquipmentUrl(id), $"equipment-form:{id}");
+    private Task OpenPhoneViewAsync(PhoneDirectoryItem item) => OpenPhoneCardAsync(item.Id);
+    private Task OpenEmployeeViewAsync(Employee item) => OpenFormAsync(
+        EquipmentIns.BuildEditUrl(Configuration["URI_user_form"]!, item.Id), $"user-form:{item.Id}");
+    private Task OpenStationViewAsync(PhoneStationLookup item) => OpenEquipmentCardAsync(item.EquipmentId);
     private Func<PhoneDirectoryItem, Task>? PhoneViewItem => string.IsNullOrWhiteSpace(Configuration["URI_tel_form"]) ? null : OpenPhoneViewAsync;
     private Func<Employee, Task>? EmployeeViewItem => string.IsNullOrWhiteSpace(Configuration["URI_user_form"]) ? null : OpenEmployeeViewAsync;
     private Func<PhoneStationLookup, Task>? StationViewItem => string.IsNullOrWhiteSpace(Configuration["URI_equipment_form"]) ? null : OpenStationViewAsync;
