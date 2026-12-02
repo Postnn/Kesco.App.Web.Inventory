@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor.Extensions;
 using MudBlazor.Extensions.Options;
 using MudBlazor.Services;
+using Microsoft.AspNetCore.DataProtection;
 using System.Security.Principal;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -187,6 +188,12 @@ builder.Services.AddMudExtensions(cfg => cfg.WithDefaultDialogOptions(d =>
 
 // HttpContext для User.Identity
 builder.Services.AddHttpContextAccessor();
+
+var dataProtectionKeysPath = Path.Combine(builder.Environment.ContentRootPath, "DataProtectionKeys");
+Directory.CreateDirectory(dataProtectionKeysPath);
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath))
+    .SetApplicationName("Kesco.App.Web.Inventory");
 
 var app = builder.Build();
 
