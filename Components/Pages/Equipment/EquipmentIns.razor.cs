@@ -26,7 +26,7 @@ public partial class EquipmentIns : IAsyncDisposable
     private readonly ClayEntityFormOptions _entityFormOptions = new()
     {
         Class = "model-equipment-form equipment-ins-form",
-        MaxWidth = "760px",
+        MaxWidth = "100%",
     };
     private readonly ClayToolbarButtonOptions _okOptions = new()
     {
