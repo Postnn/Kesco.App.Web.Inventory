@@ -35,7 +35,7 @@ public partial class PhoneTemplateForm
             if (!Current() || principal.Identity is not { IsAuthenticated: true, Name: { Length: > 0 } login })
                 return null;
 
-            using var db = new DbManager(Db.ConnectionString);
+            using var db = Db.CreateIndependent();
             var actor = await Employee.GetCurrentWithRolesAsync(db, login, token);
             if (actor?.Id != employeeId)
                 return null;

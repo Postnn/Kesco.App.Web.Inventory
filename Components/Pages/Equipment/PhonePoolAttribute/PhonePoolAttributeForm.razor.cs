@@ -295,7 +295,7 @@ public partial class PhonePoolAttributeForm
             if (!Current() || principal.Identity is not { IsAuthenticated: true, Name: { Length: > 0 } login })
                 return null;
             // Независимое чтение presence не включает UI-обработчик ошибок бизнес-операций.
-            using var db = new DbManager(connectionString);
+            using var db = Db.CreateIndependent();
             var actor = await Employee.GetCurrentWithRolesAsync(db, login, token);
             if (!Current() || actor is null || actor.Id != expectedEmployeeId)
                 return null;

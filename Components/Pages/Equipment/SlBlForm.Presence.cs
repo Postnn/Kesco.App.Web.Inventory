@@ -30,7 +30,6 @@ public partial class SlBlForm
 
         var addressHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address.ToUpperInvariant())));
         var key = ClayPresenceKey.Create("inventory", "slbl-list", addressHash, 1 + (byte)kind);
-        var connectionString = Db.ConnectionString;
         ClayPresenceTarget? target = null;
         target = new ClayPresenceTarget(key, async (principal, token) =>
         {
@@ -39,7 +38,7 @@ public partial class SlBlForm
             if (!Current())
                 return null;
 
-            using var connection = new DbManager(connectionString);
+            using var connection = Db.CreateIndependent();
             var access = await AuthorizePresenceAsync(connection, policy, principal, employeeId, address, kind, token);
             return Current() ? access : null;
         });

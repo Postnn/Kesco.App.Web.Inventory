@@ -41,7 +41,7 @@ internal static class PhoneNumberCardPresence
                 return null;
 
             // Keep heartbeat failures independent of the form's business error handler.
-            using var connection = new DbManager(connectionString);
+            using var connection = db.CreateIndependent();
             var actor = await Employee.GetCurrentWithRolesAsync(connection, identity.Name, token);
             if (!current() || actor is null || actor.Id != employeeId) return null;
             var mayEdit = await readExactWriteAccess(connection, actor, token);

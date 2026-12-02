@@ -98,7 +98,7 @@ public partial class EquipmentFormService
     internal async Task<ClayPresenceAccess?> ReadChildPresenceAccessAsync(EquipmentChildPresence presence,
         string login, int employeeId, CancellationToken ct)
     {
-        using var db = new DbManager(_db.ConnectionString);
+        using var db = _db.CreateIndependent();
         return await ReadChildPresenceAccessAsync(db, presence, login, employeeId, ct);
     }
 

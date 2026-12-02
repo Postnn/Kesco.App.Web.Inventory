@@ -106,7 +106,6 @@ public partial class LocationFact : IAsyncDisposable
             previous.SiteId == siteId && previous.EmployeeId == employeeId)
             return previous.Target;
 
-        var connectionString = Db.ConnectionString;
         var target = new ClayPresenceTarget(ClayPresenceKey.Create("inventory", "equipment", equipmentId),
             async (principal, token) =>
             {
@@ -118,7 +117,7 @@ public partial class LocationFact : IAsyncDisposable
 
                 try
                 {
-                    using var db = new DbManager(connectionString);
+                    using var db = Db.CreateIndependent();
                     var expected = _pending!;
                     var actor = await LocationFactData.RequirePresenceEditorAsync(db, login, employeeId,
                         expected, token);

@@ -84,7 +84,6 @@ public partial class BeelineParamsForm
             previous.EmployeeId == employeeId)
             return previous.Target;
 
-        var connectionString = Db.ConnectionString;
         var target = new ClayPresenceTarget(ClayPresenceKey.Create("inventory", "beeline-contract", number),
             async (principal, token) =>
             {
@@ -94,7 +93,7 @@ public partial class BeelineParamsForm
                 if (!Current() || principal.Identity is not { IsAuthenticated: true, Name: { Length: > 0 } login })
                     return null;
 
-                using var db = new DbManager(connectionString);
+                using var db = Db.CreateIndependent();
                 var actor = await Employee.GetCurrentWithRolesAsync(db, login, token);
                 if (!Current() || actor?.Id != employeeId)
                     return null;

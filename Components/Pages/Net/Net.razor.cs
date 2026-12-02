@@ -126,7 +126,6 @@ public partial class Net : IAsyncDisposable
         if (_netPresence is { } previous && previous.PortId == id && previous.EmployeeId == employeeId)
             return previous.Target;
 
-        var connectionString = Db.ConnectionString;
         var target = new ClayPresenceTarget(ClayPresenceKey.Create("inventory", "network-port", id), async (principal, ct) =>
         {
             var version = _loadVersion;
@@ -135,7 +134,7 @@ public partial class Net : IAsyncDisposable
             if (!Current() || principal.Identity is not { IsAuthenticated: true, Name: { Length: > 0 } login })
                 return null;
 
-            using var db = new DbManager(connectionString);
+            using var db = Db.CreateIndependent();
             var actor = await Employee.GetCurrentAsync(db, login, ct);
             if (!Current() || actor?.Id != employeeId)
                 return null;

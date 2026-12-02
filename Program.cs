@@ -15,11 +15,14 @@ using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor.Extensions;
 using MudBlazor.Extensions.Options;
 using MudBlazor.Services;
+using System.Security.Principal;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Конфигурация: appsettings.json + web.config
 builder.Configuration.AddWebConfig();
+builder.Configuration["Sql:UseWindowsImpersonation"] = WebConfigExtensions.ReadAppSettingFromWebConfig("Sql:UseWindowsImpersonation")
+    ?? builder.Configuration["Sql:UseWindowsImpersonation"];
 builder.Configuration["URI_user_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_user_form");
 builder.Configuration["URI_model_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_model_form");
 builder.Configuration["URI_tel_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_tel_form");
@@ -53,7 +56,7 @@ builder.Services.AddScoped<ClayErrorService>();
 builder.Services.AddScoped<ISqlErrorHandler>(sp => sp.GetRequiredService<ClayErrorService>());
 
 // DALC: scoped (одно подключение на запрос) — внедряем ISqlErrorHandler
-builder.Services.AddScoped<DbManager>(sp => new DbManager(claySettings.ConnectionString, sp.GetRequiredService<ISqlErrorHandler>()));
+builder.Services.AddScoped<DbManager>(sp => CreateDbManager(sp, claySettings.ConnectionString));
 
 // Общие источники данных ClaySelect
 builder.Services.AddScoped<Clayzor.Lib.Web.DBSelect.Equipment.EquipmentTypeSelectDataSource>();
@@ -88,28 +91,28 @@ builder.Services.AddScoped(sp =>
     var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_resource")
                            ?? throw new InvalidOperationException("Не задана строка подключения DS_resource");
     return new Clayzor.Lib.Web.DBSelect.Equipment.ResourceSelectDataSource(
-        new DbManager(connectionString, sp.GetRequiredService<ISqlErrorHandler>()));
+        CreateDbManager(sp, connectionString));
 });
 builder.Services.AddScoped(sp =>
 {
     var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_person")
                            ?? throw new InvalidOperationException("Не задана строка подключения DS_person");
     return new Clayzor.Lib.Web.DBSelect.Persons.PersonSelectDataSource(
-        new DbManager(connectionString, sp.GetRequiredService<ISqlErrorHandler>()));
+        CreateDbManager(sp, connectionString));
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource>("receipt", (sp, _) =>
 {
     var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
                            ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource(
-        new DbManager(connectionString, sp.GetRequiredService<ISqlErrorHandler>()));
+        CreateDbManager(sp, connectionString));
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource>("writeoff", (sp, _) =>
 {
     var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
                            ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource(
-        new DbManager(connectionString, sp.GetRequiredService<ISqlErrorHandler>()))
+        CreateDbManager(sp, connectionString))
     {
         DocumentTypeId = 2365,
     };
@@ -119,21 +122,21 @@ builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Documents.DocumentSelec
     var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
                            ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource(
-        new DbManager(connectionString, sp.GetRequiredService<ISqlErrorHandler>()));
+        CreateDbManager(sp, connectionString));
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Equipment.AccountingDocumentSelectDataSource>("accountingReceipt", (sp, _) =>
 {
     var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
                            ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Equipment.AccountingDocumentSelectDataSource(
-        new DbManager(connectionString, sp.GetRequiredService<ISqlErrorHandler>()), writeOff: false);
+        CreateDbManager(sp, connectionString), writeOff: false);
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Equipment.AccountingDocumentSelectDataSource>("accountingWriteOff", (sp, _) =>
 {
     var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
                            ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Equipment.AccountingDocumentSelectDataSource(
-        new DbManager(connectionString, sp.GetRequiredService<ISqlErrorHandler>()), writeOff: true);
+        CreateDbManager(sp, connectionString), writeOff: true);
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Equipment.UpsEquipmentSelectDataSource>("ups", (sp, _) =>
     new Clayzor.Lib.Web.DBSelect.Equipment.UpsEquipmentSelectDataSource(
@@ -187,6 +190,11 @@ builder.Services.AddHttpContextAccessor();
 
 var app = builder.Build();
 
+DbManager.ConfigureWindowsImpersonation(() =>
+    app.Services.GetRequiredService<IConfiguration>().GetValue<bool>("Sql:UseWindowsImpersonation")
+        ? app.Services.GetRequiredService<IHttpContextAccessor>().HttpContext?.User.Identity as System.Security.Principal.WindowsIdentity
+        : null);
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
@@ -207,3 +215,25 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+DbManager CreateDbManager(IServiceProvider services, string connectionString) =>
+    new(connectionString, services.GetRequiredService<ISqlErrorHandler>(),
+        impersonationIdentityResolver: () => ResolveWindowsIdentityAsync(services));
+
+async Task<WindowsIdentity?> ResolveWindowsIdentityAsync(IServiceProvider services)
+{
+    if (!services.GetRequiredService<IConfiguration>().GetValue<bool>("Sql:UseWindowsImpersonation"))
+        return null;
+
+    if (services.GetRequiredService<IHttpContextAccessor>().HttpContext?.User.Identity
+        is WindowsIdentity { IsAuthenticated: true } httpIdentity)
+        return httpIdentity;
+
+    var authenticationState = await services.GetRequiredService<AuthenticationStateProvider>()
+        .GetAuthenticationStateAsync();
+    if (authenticationState.User.Identity is WindowsIdentity { IsAuthenticated: true } circuitIdentity)
+        return circuitIdentity;
+
+    throw new InvalidOperationException(
+        "Не удалось получить WindowsIdentity текущего пользователя для подключения к SQL Server.");
+}

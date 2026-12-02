@@ -12,7 +12,7 @@ public partial class EquipmentFormService
         string login, int expectedEmployeeId, int equipmentId, CancellationToken token)
     {
         // Presence polling is independent of the business editor's DB operation and error handling.
-        using var db = new DbManager(_db.ConnectionString);
+        using var db = _db.CreateIndependent();
         var actor = await Employee.GetCurrentWithRolesAsync(db, login, token);
         if (actor?.Id != expectedEmployeeId)
             return null;

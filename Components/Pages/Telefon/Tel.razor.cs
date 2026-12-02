@@ -155,7 +155,6 @@ public partial class Tel : IDisposable, IAsyncDisposable
         if (_telPresence is { } previous && previous.Route == route && previous.EmployeeId == employeeId)
             return previous.Target;
 
-        var connectionString = PresenceDb.ConnectionString;
         var target = new ClayPresenceTarget(ClayPresenceKey.Create("inventory", "phone", route.Id), async (principal, ct) =>
         {
             var version = _operationVersion;
@@ -164,7 +163,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
             if (!Current() || principal.Identity is not { IsAuthenticated: true, Name: { Length: > 0 } login })
                 return null;
 
-            using var db = new DbManager(connectionString);
+            using var db = PresenceDb.CreateIndependent();
             var actor = await Employee.GetCurrentWithRolesAsync(db, login, ct);
             if (!Current() || actor?.Id != employeeId)
                 return null;
