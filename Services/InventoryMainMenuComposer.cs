@@ -12,13 +12,14 @@ public static class InventoryMainMenuComposer
         int? currentQueryId,
         IConfiguration configuration,
         string currentUri,
-        bool canOpenSettings)
+        bool canOpenSettings,
+        string? applicationBaseUri = null)
     {
         var items = new List<ClayNavigationMenuItem>
         {
-            BuildRoot("inventory", "Инвентаризация", 1, data.Items, currentQueryId, configuration, currentUri),
-            BuildRoot("inconsistencies", "Несоответствия", 2, data.Items, currentQueryId, configuration, currentUri),
-            BuildRoot("reports", "Отчёты", 3, data.Items, currentQueryId, configuration, currentUri),
+            BuildRoot("inventory", "Инвентаризация", 1, data.Items, currentQueryId, configuration, currentUri, applicationBaseUri),
+            BuildRoot("inconsistencies", "Несоответствия", 2, data.Items, currentQueryId, configuration, currentUri, applicationBaseUri),
+            BuildRoot("reports", "Отчёты", 3, data.Items, currentQueryId, configuration, currentUri, applicationBaseUri),
         };
 
         if (data.CurrentQuery is not null && !string.IsNullOrWhiteSpace(data.CurrentQuery.ReportMenuItem))
@@ -53,11 +54,11 @@ public static class InventoryMainMenuComposer
 
     private static ClayNavigationMenuItem BuildRoot(
         string id, string caption, int queryType, IReadOnlyList<InventoryMenuQuery> queries,
-        int? currentQueryId, IConfiguration configuration, string currentUri)
+        int? currentQueryId, IConfiguration configuration, string currentUri, string? applicationBaseUri)
     {
         var children = queries.Where(query => query.QueryType == queryType).Select(query =>
         {
-            var link = InventoryMenuUrlBuilder.BuildQueryLink(query, configuration, currentUri);
+            var link = InventoryMenuUrlBuilder.BuildQueryLink(query, configuration, currentUri, applicationBaseUri);
             return new ClayNavigationMenuItem
             {
                 Id = query.Id.ToString(),

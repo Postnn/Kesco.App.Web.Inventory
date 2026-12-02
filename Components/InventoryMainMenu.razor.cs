@@ -101,7 +101,7 @@ public partial class InventoryMainMenu : IDisposable
     private void ApplyMenu(System.Security.Claims.ClaimsPrincipal user)
     {
         _items = InventoryMainMenuComposer.Build(
-            _menuData!, CurrentQueryId, Configuration, Navigation.Uri, CanOpenSettings(user));
+            _menuData!, CurrentQueryId, Configuration, Navigation.Uri, CanOpenSettings(user), Navigation.BaseUri);
         LogDisabledLinks(_items);
     }
 

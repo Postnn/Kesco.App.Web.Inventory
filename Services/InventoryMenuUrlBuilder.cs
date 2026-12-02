@@ -20,12 +20,23 @@ public sealed class InventoryMenuLink
 public static class InventoryMenuUrlBuilder
 {
     /// <summary>Строит ссылку обычного запроса: внутренний ?id= либо внешний idQuery=.</summary>
+    /// <param name="applicationBaseUri">Фактический NavigationManager.BaseUri с учетом вложенного приложения.</param>
     public static InventoryMenuLink BuildQueryLink(
-        InventoryMenuQuery query, IConfiguration configuration, string currentUri)
+        InventoryMenuQuery query, IConfiguration configuration, string currentUri, string? applicationBaseUri = null)
     {
         var icon = ResolveIcon(query.Icon, configuration["URI_styles"]);
         if (string.IsNullOrWhiteSpace(query.ListForm))
-            return new InventoryMenuLink { Href = $"/?id={query.Id}", IconUrl = icon };
+        {
+            if (string.IsNullOrWhiteSpace(applicationBaseUri)
+                && Uri.TryCreate(currentUri, UriKind.Absolute, out var current))
+                applicationBaseUri = current.GetLeftPart(UriPartial.Authority);
+            if (!IsHttp(applicationBaseUri ?? string.Empty)
+                || !Uri.TryCreate(applicationBaseUri, UriKind.Absolute, out var applicationBase))
+                return new InventoryMenuLink { Error = "Не удалось определить базовый адрес приложения.", IconUrl = icon };
+
+            var basePath = applicationBase.AbsolutePath.TrimEnd('/');
+            return new InventoryMenuLink { Href = $"{basePath}/?id={query.Id}", IconUrl = icon };
+        }
 
         var resolved = ResolveForm(query.ListForm, configuration, currentUri, out var error);
         if (resolved is null)
