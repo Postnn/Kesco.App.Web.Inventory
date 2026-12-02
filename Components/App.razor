@@ -1,12 +1,13 @@
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <base href="/" />
+    <base href="@($"{HttpContextAccessor.HttpContext?.Request.PathBase.Value?.TrimEnd('/')}/")" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link href="_content/MudBlazor.Extensions/mudBlazorExtensions.min.css" rel="stylesheet" />
-    <link href="_content/Clayzor.Lib.Web.Controls/css/clay.css" rel="stylesheet" />
+    <link href="_content/Clayzor/css/clay.css" rel="stylesheet" />
     <link href="css/app.css" rel="stylesheet" />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -16,21 +17,21 @@
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="_content/MudBlazor.Extensions/js/mudBlazorExtensions.js"></script>
     <script src="js/app.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayColumnSettings.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayGridColumnDrag.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayGridPrint.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayGridExcel.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayGridTimeZone.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayGridScroll.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayTreePaging.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayTreeDnd.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayTree.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayGridShare.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/claySelect.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/claySelectAdvancedSearch.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayFormWindow.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayNavigationMenu.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayTooltipViewport.js"></script>
-    <script src="_content/Clayzor.Lib.Web.Controls/js/clayDraftStore.js"></script>
+    <script src="_content/Clayzor/js/clayColumnSettings.js"></script>
+    <script src="_content/Clayzor/js/clayGridColumnDrag.js"></script>
+    <script src="_content/Clayzor/js/clayGridPrint.js"></script>
+    <script src="_content/Clayzor/js/clayGridExcel.js"></script>
+    <script src="_content/Clayzor/js/clayGridTimeZone.js"></script>
+    <script src="_content/Clayzor/js/clayGridScroll.js"></script>
+    <script src="_content/Clayzor/js/clayTreePaging.js"></script>
+    <script src="_content/Clayzor/js/clayTreeDnd.js"></script>
+    <script src="_content/Clayzor/js/clayTree.js"></script>
+    <script src="_content/Clayzor/js/clayGridShare.js"></script>
+    <script src="_content/Clayzor/js/claySelect.js"></script>
+    <script src="_content/Clayzor/js/claySelectAdvancedSearch.js"></script>
+    <script src="_content/Clayzor/js/clayFormWindow.js"></script>
+    <script src="_content/Clayzor/js/clayNavigationMenu.js"></script>
+    <script src="_content/Clayzor/js/clayTooltipViewport.js"></script>
+    <script src="_content/Clayzor/js/clayDraftStore.js"></script>
 </body>
 </html>

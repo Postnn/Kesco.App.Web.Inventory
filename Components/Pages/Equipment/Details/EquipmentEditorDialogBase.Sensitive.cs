@@ -33,7 +33,7 @@ public abstract partial class EquipmentEditorDialogBase<TDraft>
         try
         {
             var module = await SensitiveJs.InvokeAsync<IJSObjectReference>("import",
-                "./_content/Clayzor.Lib.Web.Controls/js/clayTransientSensitiveInputs.js");
+                "./_content/Clayzor/js/clayTransientSensitiveInputs.js");
             if (module is null)
                 return;
             var generation = Guid.NewGuid().ToString("N");
