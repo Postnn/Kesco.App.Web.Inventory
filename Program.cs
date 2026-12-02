@@ -164,7 +164,8 @@ builder.Services.AddAuthorization(options =>
 });
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddInventoryThemePreferences(async sp =>
-    (await sp.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync()).User);
+    (await sp.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync()).User,
+    ClayDensityPreference.Compact);
 
 builder.Services.Configure<PingDiagnosticOptions>(builder.Configuration.GetSection("PingDiagnostics"));
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);

@@ -83,6 +83,8 @@ Read-only SQL на `DS_user` (SQL Server, база Инвентаризация)
 
 Удалены AppBar с названием/пользователем, drawer и гамбургер. Переключатель темы через `AdditionalContent` находится внутри корневой полосы меню справа. Глобальные theme/dialog/snackbar providers сохранены. Выбор сохраняется в `localStorage` (`clay-inventory-theme`) и применяется также в `EntityFormLayout` отдельных окон форм.
 
+Плотность интерфейса независима от цветовой темы. `ClayDensitySelector` доступен в главном меню, действиях страниц и отдельных форм; `Compact` (11/22/24 px) и `Comfortable` (14/32 px) сохраняются параметром `ClayDensity` через существующее доверенное хранилище настроек.
+
 Home разделена на navigation header, рабочую область грида и существующий pagination/footer грида. Цепочка flex с `min-height:0` и `flex-basis:0` занимает доступную высоту без нового `calc(100vh-N)` для грида. `ClayGridOptions.FillAvailableHeight=true` добавляет container-driven режим; прежние `AutoHeight` и viewport-calc сохранены для других страниц. `ShowTitle` управляет только текстом заголовка. `TitleChanged` передаёт заголовок определения в `PageTitle` вкладки/окна. `CompactLayout` централизованно задаёт padding 5 px, заголовок 14 px/18 px, pagination 28 px и toolbar gap 8 px; Home использует main padding 0/5/5/5 и gap 5 px.
 
 При раскрытии filter/group trays уменьшается рабочая область данных, а pagination остаётся доступна. Popup находится над гридом, диалоги MudBlazor сохраняют более высокий слой.
