@@ -346,9 +346,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
             if (!_disposed && version == _accountSecretVersion)
-                _validationMessage = ex is Microsoft.Data.SqlClient.SqlException
-                    ? "Не удалось прочитать пароль. Повторите попытку."
-                    : ex.Message;
+                _validationMessage = $"Не удалось прочитать пароль. {ErrorDetails(ex)}";
         }
         finally
         {
@@ -700,15 +698,16 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         catch (OperationCanceledException) when (_disposed || !IsCurrent(version, id))
         {
         }
-        catch (Microsoft.Data.SqlClient.SqlException ex) when (IsCurrent(version, id))
+        catch (Exception ex) when (IsCurrent(version, id) && FindSqlException(ex) is not null)
         {
+            var sql = FindSqlException(ex)!;
             if (reset is null)
             {
                 _model = null;
-                _loadError = ex.Message;
+                _loadError = sql.Message;
             }
             else if (IsCurrent(reset))
-                _validationMessage = "Не удалось перечитать оборудование из-за ошибки SQL. Черновик сохранён.";
+                _validationMessage = $"Не удалось перечитать оборудование. {sql.Message} Черновик сохранён.";
         }
         finally
         {
@@ -826,7 +825,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
             if (!_disposed && version == _modelVersion && _model.ModelId == model.Id)
-                _validationMessage = $"Не удалось обновить тип и телефонные связи модели. Выбор сохранён; повторите чтение. {ex.Message}";
+                _validationMessage = $"Не удалось обновить тип и телефонные связи модели. Выбор сохранён; повторите чтение. {ErrorDetails(ex)}";
         }
     }
 
@@ -868,7 +867,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 return;
             _canUseAccounting = false;
             _canEditLicense = false;
-            _validationMessage = $"Не удалось проверить права владельца. Выбор сохранён; повторите чтение. {ex.Message}";
+            _validationMessage = $"Не удалось проверить права владельца. Выбор сохранён; повторите чтение. {ErrorDetails(ex)}";
         }
     }
 
@@ -942,7 +941,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
             if (!_disposed && version == _shipperVersion && _model.DocumentReceiptOuId == id && _model.OwnerId == ownerId)
-                _validationMessage = $"Не удалось определить поставщика по документу. Выбор сохранён; повторите чтение. {ex.Message}";
+                _validationMessage = $"Не удалось определить поставщика по документу. Выбор сохранён; повторите чтение. {ErrorDetails(ex)}";
         }
     }
 
@@ -1015,7 +1014,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
             if (!_disposed && version == _phoneVersion && ReferenceEquals(model, _model))
-                _validationMessage = $"Не удалось прочитать телефонную связь. Выбор сохранён; повторите чтение. {ex.Message}";
+                _validationMessage = $"Не удалось прочитать телефонную связь. Выбор сохранён; повторите чтение. {ErrorDetails(ex)}";
         }
     }
 
@@ -1114,7 +1113,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
             if (!_disposed && version == _phoneVersion && _model.Id == id)
-                _validationMessage = $"Не удалось обновить телефонные связи. Прежние данные сохранены; повторите чтение. {ex.Message}";
+                _validationMessage = $"Не удалось обновить телефонные связи. Прежние данные сохранены; повторите чтение. {ErrorDetails(ex)}";
         }
     }
 
@@ -1258,7 +1257,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
-            return EquipmentEditorSaveResult.Reject($"Не удалось проверить актуальный контекст расположения. Запись не отправлена. {ex.Message}");
+            return EquipmentEditorSaveResult.Reject($"Не удалось проверить актуальный контекст расположения. Запись не отправлена. {ErrorDetails(ex)}");
         }
         var location = new EquipmentLocationPeriod
         {
@@ -1473,7 +1472,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
         {
-            return EquipmentEditorSaveResult.Reject($"Не удалось преобразовать локальное время. Запись не отправлена. {ex.Message}");
+            return EquipmentEditorSaveResult.Reject($"Не удалось преобразовать локальное время. Запись не отправлена. {ErrorDetails(ex)}");
         }
 
         if (!IsCurrentSave(model, pageVersion) || CurrentUser?.Id != employeeId || version != _locationVersion)
@@ -1640,7 +1639,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or UnauthorizedAccessException or InvalidOperationException)
         {
-            if (Current()) _validationMessage = "Не удалось подтвердить исходную учётную запись. Удаление не отправлено.";
+            if (Current()) _validationMessage = $"Не удалось подтвердить исходную учётную запись. Удаление не отправлено. {ErrorDetails(ex)}";
             return;
         }
 
@@ -1894,7 +1893,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
-            return EquipmentEditorSaveResult.Reject("Не удалось проверить дубликат SIM. Запись не отправлена.");
+            return EquipmentEditorSaveResult.Reject($"Не удалось проверить дубликат SIM. Запись не отправлена. {ErrorDetails(ex)}");
         }
         if (!IsCurrent(opening) || version != _simVersion)
             return EquipmentEditorSaveResult.Reject("Контекст оборудования изменился. Запись не отправлена.");
@@ -1910,7 +1909,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
         {
-            return EquipmentEditorSaveResult.Reject($"Не удалось преобразовать дату активации. Запись не отправлена. {ex.Message}");
+            return EquipmentEditorSaveResult.Reject($"Не удалось преобразовать дату активации. Запись не отправлена. {ErrorDetails(ex)}");
         }
         if (!IsCurrent(opening) || version != _simVersion)
             return EquipmentEditorSaveResult.Reject("Контекст оборудования изменился. Запись не отправлена.");
@@ -1956,7 +1955,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or UnauthorizedAccessException or InvalidOperationException)
         {
             if (IsCurrent(opening) && openingVersion == _simVersion)
-                _validationMessage = "Не удалось подтвердить исходные сведения SIM. Удаление не отправлено.";
+                _validationMessage = $"Не удалось подтвердить исходные сведения SIM. Удаление не отправлено. {ErrorDetails(ex)}";
             return;
         }
 
@@ -2083,7 +2082,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         {
             if (!_disposed && version == _simServiceVersion && ReferenceEquals(model, _model) &&
                 equipmentId is not null && _model.Id == equipmentId)
-                _validationMessage = $"Не удалось обновить услуги SIM. Прежние данные сохранены; повторите чтение. {ex.Message}";
+                _validationMessage = $"Не удалось обновить услуги SIM. Прежние данные сохранены; повторите чтение. {ErrorDetails(ex)}";
         }
         if (!_disposed && version == _simServiceVersion && ReferenceEquals(model, _model))
             StateHasChanged();
@@ -2331,6 +2330,21 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         options.ShowCloseIcon = true;
     });
 
+    private static Microsoft.Data.SqlClient.SqlException? FindSqlException(Exception error)
+    {
+        if (error is Microsoft.Data.SqlClient.SqlException sql)
+            return sql;
+        if (error is AggregateException aggregate)
+            return aggregate.InnerExceptions.Select(FindSqlException).FirstOrDefault(item => item is not null);
+        return error.InnerException is null ? null : FindSqlException(error.InnerException);
+    }
+
+    private static string ErrorDetails(Exception error)
+    {
+        var sql = FindSqlException(error);
+        return sql is null || ReferenceEquals(sql, error) ? error.Message : $"{error.Message} {sql.Message}";
+    }
+
     private async Task<EquipmentEditorSaveResult> SaveChildDraftAsync(
         string operationName,
         string successMessage,
@@ -2355,9 +2369,9 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                     return EquipmentEditorSaveResult.Reject("Контекст оборудования изменился. Команда не отправлена.");
                 await write();
             }
-            catch (Microsoft.Data.SqlClient.SqlException)
+            catch (Exception ex) when (FindSqlException(ex) is not null)
             {
-                return EquipmentEditorSaveResult.Reject($"Команда «{operationName}» не выполнена. Подробности — в сообщении базы данных.");
+                return EquipmentEditorSaveResult.Reject($"Команда «{operationName}» не выполнена. {ErrorDetails(ex)}");
             }
             catch (Exception ex) when (ex is System.Data.SqlTypes.SqlTypeException or InvalidOperationException or UnauthorizedAccessException)
             {
@@ -2375,7 +2389,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             }
             catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
             {
-                _validationMessage = $"{operationName}: запись подтверждена, но экран не обновлён. Повторите только обновление данных.";
+                _validationMessage = $"{operationName}: запись подтверждена, но экран не обновлён. {ErrorDetails(ex)} Повторите только обновление данных.";
                 return EquipmentEditorSaveResult.RefreshFailed(_validationMessage);
             }
         }
@@ -2485,10 +2499,10 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             }
             await OpenWindowAsync(url, $"equipment-sim-detail:{equipmentId}");
         }
-        catch (Microsoft.Data.SqlClient.SqlException)
+        catch (Microsoft.Data.SqlClient.SqlException ex)
         {
             if (!_disposed)
-                _validationMessage = "Не удалось получить параметры детализации. Подробности — в сообщении базы данных.";
+                _validationMessage = $"Не удалось получить параметры детализации. {ErrorDetails(ex)}";
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or UriFormatException)
         {
@@ -2675,11 +2689,11 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             if (!IsCurrent(opening) || version != _upsVersion)
                 return;
         }
-        catch (Microsoft.Data.SqlClient.SqlException)
+        catch (Microsoft.Data.SqlClient.SqlException ex)
         {
             if (IsCurrent(opening) && version == _upsVersion)
             {
-                _validationMessage = "Не удалось загрузить подключение UPS. Повторите открытие диалога.";
+                _validationMessage = $"Не удалось загрузить подключение UPS. {ErrorDetails(ex)} Повторите открытие диалога.";
                 StateHasChanged();
             }
             return;
@@ -2834,7 +2848,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
         {
-            return EquipmentEditorSaveResult.Reject($"Не удалось преобразовать время тестов UPS. Запись не отправлена. {ex.Message}");
+            return EquipmentEditorSaveResult.Reject($"Не удалось преобразовать время тестов UPS. Запись не отправлена. {ErrorDetails(ex)}");
         }
         if (!Current())
             return EquipmentEditorSaveResult.Reject("Контекст подключения UPS изменился. Запись не отправлена.");
@@ -3131,15 +3145,15 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                             : null,
                     };
                 }
-                catch (Microsoft.Data.SqlClient.SqlException)
+                catch (Microsoft.Data.SqlClient.SqlException ex)
                 {
-                    warnings.Add("Синхронизация с АТС не выполнена. Подробности — в сообщении базы данных.");
+                    warnings.Add($"Синхронизация с АТС не выполнена. {ErrorDetails(ex)}");
                     unknownSync = true;
                     pending = pending with { Unknown = true };
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
                 {
-                    warnings.Add($"Синхронизация с АТС не выполнена: {ex.Message}");
+                    warnings.Add($"Синхронизация с АТС не выполнена: {ErrorDetails(ex)}");
                     unknownSync = true;
                     pending = pending with { Unknown = true };
                 }
@@ -3184,7 +3198,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             else
             {
                 await PersistDraftAsync();
-                _validationMessage = ex.Message;
+                _validationMessage = ErrorDetails(ex);
             }
         }
         catch (Microsoft.Data.SqlClient.SqlException ex)
@@ -3193,12 +3207,12 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 return;
             if (writeCommitted)
             {
-                _validationMessage = "Оборудование сохранено, но последующее действие не выполнено. Повторяйте только обновление данных.";
+                _validationMessage = $"Оборудование сохранено, но последующее действие не выполнено. {ErrorDetails(ex)} Повторяйте только обновление данных.";
             }
             else
             {
                 await PersistDraftAsync();
-                _validationMessage = "Оборудование не сохранено. Подробности — в сообщении базы данных.";
+                _validationMessage = $"Оборудование не сохранено. {ErrorDetails(ex)}";
             }
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)
@@ -3222,7 +3236,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 if (!writeCommitted)
                     await PersistDraftAsync();
                 _validationMessage = writeCommitted
-                    ? $"Оборудование сохранено, но экран не обновлён: {ex.Message}"
+                    ? $"Оборудование сохранено, но экран не обновлён: {ErrorDetails(ex)}"
                     : ex.Message;
             }
         }
@@ -3335,14 +3349,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         {
             await PersistDraftAsync();
             if (IsCurrentSave(model, version))
-                _warningMessage = $"Телефонные связи сохранены, синхронизация не выполнена: {ex.Message}";
+                _warningMessage = $"Телефонные связи сохранены, синхронизация не выполнена: {ErrorDetails(ex)}";
             return false;
         }
-        catch (Microsoft.Data.SqlClient.SqlException)
+        catch (Microsoft.Data.SqlClient.SqlException ex)
         {
             await PersistDraftAsync();
             if (IsCurrentSave(model, version))
-                _warningMessage = "Повторная синхронизация АТС не выполнена. Подробности — в сообщении базы данных.";
+                _warningMessage = $"Повторная синхронизация АТС не выполнена. {ErrorDetails(ex)}";
             return false;
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
@@ -3352,7 +3366,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             if (IsCurrentSave(model, version))
                 _warningMessage = knownCompletion
                     ? "Результат АТС получен. Обновите данные формы."
-                    : $"Телефонные связи сохранены, синхронизация не выполнена: {ex.Message} Повторите через «Применить».";
+                    : $"Телефонные связи сохранены, синхронизация не выполнена: {ErrorDetails(ex)} Повторите через «Применить».";
             return false;
         }
         finally
@@ -3424,7 +3438,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
-            _warningMessage = $"Не удалось выполнить read-only сверку ATS. Unknown сохранён. {ex.Message}";
+            _warningMessage = $"Не удалось выполнить read-only сверку ATS. Unknown сохранён. {ErrorDetails(ex)}";
         }
         StateHasChanged();
     }

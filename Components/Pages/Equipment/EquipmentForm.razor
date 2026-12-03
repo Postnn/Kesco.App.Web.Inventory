@@ -26,7 +26,9 @@
 <NavigationLock ConfirmExternalNavigation="@ConfirmExternalExit" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 
 <div data-draft-owner="@_draftOwner" style="display: contents" inert="@(_mainTransition || _draftAttachingInstance == _draftInstance)">
-<ClayEntityForm @key="_mainFormRevision" Options="_entityFormOptions">
+<ClayEntityForm @key="_mainFormRevision" Options="_entityFormOptions"
+                Loading="@(_loading || _saving)"
+                LoadingText="@(_saving ? "Сохранение оборудования…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
             @if (ShowOperations)
@@ -929,10 +931,3 @@
     </Footer>
 </ClayEntityForm>
 </div>
-
-<MudOverlay Visible="@(_loading || _saving)" DarkBackground="true">
-    <div class="clay-busy">
-        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
-        <span>@(_saving ? "Сохранение оборудования…" : "Загрузка формы…")</span>
-    </div>
-</MudOverlay>

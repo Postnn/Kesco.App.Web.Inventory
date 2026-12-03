@@ -32,8 +32,15 @@
                 <MudPaper Class="territorial-search-tree-panel" Elevation="1">
                     <div class="territorial-search-tree-actions">
                         <MudButton Variant="Variant.Text" OnClick="ResetViewAsync" FullWidth="false">Территории</MudButton>
-                        <div class="d-flex align-center">
-                            <ClayButton Icon="@Icons.Material.Filled.FilterList" Text="Фильтр" OnClick="OpenTreeFilterAsync" />
+                        <div class="d-flex align-center clay-tree-external-toolbar">
+                            <MudBadge Content="@(_tree?.ActiveFilterCount ?? 0)"
+                                      Visible="@(_tree?.ActiveFilterCount > 0)"
+                                      Color="Color.Primary"
+                                      Overlap="true">
+                                <ClayButton Icon="@Icons.Material.Filled.FilterList"
+                                            Text="@(_tree?.FilterTooltip ?? "Фильтр")"
+                                            OnClick="OpenTreeFilterAsync" />
+                            </MudBadge>
                             @if (_tree?.HasActiveFilter == true)
                             {
                                 <ClayButton Icon="@Icons.Material.Filled.Close" Text="Удалить фильтр" OnClick="ClearTreeFilterAsync" />

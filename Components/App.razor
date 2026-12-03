@@ -1,4 +1,7 @@
+@using Clayzor.Lib.Web.Controls.Themes
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
+@inject ClayThemeState ThemeState
+@inject ClayDensityState DensityState
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -36,3 +39,9 @@
     <script src="_content/Clayzor/js/clayDraftStore.js"></script>
 </body>
 </html>
+
+@code {
+    /// <summary>Загружает выбранные оформление и плотность до prerender маршрутов.</summary>
+    protected override Task OnInitializedAsync() =>
+        Task.WhenAll(ThemeState.InitializeAsync(), DensityState.InitializeAsync());
+}

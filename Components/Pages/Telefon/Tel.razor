@@ -175,6 +175,8 @@
                         <section class="phone-form-section" data-clay-editor-exclude>
                             <ClayField Options="_parallelFieldOptions">
                             <div>
+                                @if (_relations.ParallelCalls.Count > 0)
+                                {
                                 <ClayGrid TEntity="PhoneParallelCall" Items="_relations.ParallelCalls" Options="_parallelGridOptions"
                                           OnAdd="@(() => OpenParallelDialogAsync(null))" AddDisabled="@(!_availability.ParallelCalls.IsEditable || !_canEdit)">
                                     <ColumnDefs>
@@ -198,6 +200,7 @@
                                         <ClayButton Icon="@Icons.Material.Filled.Delete" Text="Удалить" Disabled="@(!_availability.ParallelCalls.IsEditable || !_canEdit)" OnClick="@(() => RemoveParallelAsync(item))" />
                                     </RowActions>
                                 </ClayGrid>
+                                }
                                 <div class="phone-form-with-action" @onkeydown="OnParallelQuickKeyDown">
                                     <ClayTextBox @bind-Value="_parallelQuickNumber" Options="_parallelQuickOptions" />
                                     <ClayButton Icon="@Icons.Material.Filled.Add" Text="Добавить" Disabled="@(!_availability.ParallelCalls.IsEditable || !_canEdit)" OnClick="AddParallelQuick" />
@@ -326,6 +329,8 @@
                         <section class="phone-form-section" data-clay-editor-exclude>
                             <ClayField Options="_groupFieldOptions">
                             <div>
+                                @if (_relations.GroupMembers.Count > 0)
+                                {
                                 <ClayGrid TEntity="PhoneGroupMember" Items="_relations.GroupMembers" Options="_groupGridOptions">
                                     <ColumnDefs>
                                         <ClayColumnDef ColumnId="1" SqlName="Name" DisplayName="Номер" />
@@ -343,6 +348,7 @@
                                         <ClayButton Icon="@Icons.Material.Filled.Delete" Text="Удалить из группы" Disabled="@(!_availability.GroupMembers.IsEditable || !_canEdit)" OnClick="@(() => RemoveGroupMemberAsync(item))" />
                                     </RowActions>
                                 </ClayGrid>
+                                }
                                 <ClaySelect @key="_groupSelectVersion" TItem="PhoneDirectoryItem" TValue="int?" DataSource="GroupSource"
                                             ValueSelector="@(item => (int?)item.Id)" TextSelector="@(item => item.Name)"
                                             Value="_groupChoice" ValueChanged="OnGroupChoiceChanged"

@@ -46,7 +46,7 @@
 
 /* Компактные формы: высота однострочных полей задана глобально в clay.css. */
 .model-equipment-form .model-equipment-fields {
-    gap: 6px;
+    gap: var(--clay-form-row-gap);
 }
 
 :is(.model-equipment-form, .equipment-form) .mud-input-control.mud-input-control-margin-dense {
@@ -61,7 +61,7 @@
 .equipment-ins-fields {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--clay-form-row-gap);
     max-inline-size: 46rem;
 }
 
@@ -155,13 +155,13 @@
 .equipment-form-fields {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--clay-form-row-gap);
 }
 
 .equipment-form-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px 16px;
+    gap: var(--clay-form-row-gap) 16px;
     align-items: start;
 }
 
@@ -355,7 +355,7 @@
 .equipment-ins-fieldset {
     min-width: 0;
     margin: 4px 0;
-    padding: 8px 0 12px;
+    padding: var(--clay-form-fieldset-padding);
     border: 1px solid var(--mud-palette-lines-default);
 }
 
@@ -383,6 +383,14 @@
 
 .equipment-ins-description .equipment-ins-label {
     padding-top: 0;
+}
+
+:root[data-density="compact"] .equipment-ins-fieldset {
+    margin: 0;
+}
+
+:root[data-density="compact"] :is(.equipment-ins-note-row, .equipment-ins-accounting-row) {
+    margin-top: var(--clay-form-row-gap);
 }
 
 @media (max-width: 600px) {
@@ -427,19 +435,24 @@
 
 .phone-form {
     --clay-field-label-width: 14.375rem;
+    --clay-form-row-gap: 5px;
+}
+
+:root[data-density="compact"] .phone-form {
+    --clay-form-row-gap: 4px;
 }
 
 .phone-form-fields {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--clay-form-row-gap);
     max-inline-size: 80rem;
 }
 
 .phone-form-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px 16px;
+    gap: var(--clay-form-row-gap) 16px;
     align-items: start;
 }
 
@@ -475,7 +488,7 @@
 .phone-form-with-action {
     display: flex;
     align-items: end;
-    gap: 5px;
+    gap: var(--clay-form-row-gap);
 }
 
 .phone-form-with-action > :first-child {
@@ -507,6 +520,14 @@
     margin: 0;
     padding: 4px 8px;
     border: 1px solid var(--mud-palette-lines-default);
+}
+
+:root[data-density="compact"] .phone-form-radios {
+    gap: var(--clay-form-row-gap);
+}
+
+:root[data-density="compact"] .phone-form-radios fieldset {
+    padding: 2px 4px;
 }
 
 .phone-form-radios .mud-input-control-input-container > .mud-radio-group {
