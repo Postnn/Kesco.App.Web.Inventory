@@ -33,6 +33,11 @@
                     <div class="territorial-search-tree-actions">
                         <MudButton Variant="Variant.Text" OnClick="ResetViewAsync" FullWidth="false">Территории</MudButton>
                         <div class="d-flex align-center">
+                            <ClayButton Icon="@Icons.Material.Filled.FilterList" Text="Фильтр" OnClick="OpenTreeFilterAsync" />
+                            @if (_tree?.HasActiveFilter == true)
+                            {
+                                <ClayButton Icon="@Icons.Material.Filled.Close" Text="Удалить фильтр" OnClick="ClearTreeFilterAsync" />
+                            }
                             @if (_canAddTerritory)
                             {
                                 <ClayButton Icon="@Icons.Material.Filled.Add" Text="Новая территория" OnClick="OpenRootTerritoryAsync" />

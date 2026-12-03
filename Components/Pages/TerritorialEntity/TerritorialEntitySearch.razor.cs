@@ -215,7 +215,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 LoadStatePathAsync = key => TerritorialEntityRoutes.TryPositiveId(key, out var id)
                     ? TerritorialEntityData.ReadPathAsync(Db, id, roots, _lifetime.Token)
                     : Task.FromResult<IReadOnlyList<string>>([]),
-                PersistExpandedState = true, OrderBy = "[Text], [Id]", ShowLines = true, CustomMenuItems = actions,
+                PersistExpandedState = true, OrderBy = "[Text], [Id]", ShowLines = true, ShowFilterToolbar = false, CustomMenuItems = actions,
                 FilterColumns =
                 [
                     new() { SqlName = "Id", DisplayName = "Код территории", ColumnType = ColumnType.Number, UrlKey = "codearea" },
@@ -247,6 +247,10 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         Text = item.Name,
         Raw = new Dictionary<string, object?> { ["Type"] = item.Type },
     };
+
+    private Task OpenTreeFilterAsync() => _tree?.OpenFilterDialogAsync() ?? Task.CompletedTask;
+
+    private Task ClearTreeFilterAsync() => _tree?.ClearFilterAsync() ?? Task.CompletedTask;
 
     private Task SelectNodeAsync(ClayTreeNode node)
     {

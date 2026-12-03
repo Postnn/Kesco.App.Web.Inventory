@@ -700,12 +700,12 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         catch (OperationCanceledException) when (_disposed || !IsCurrent(version, id))
         {
         }
-        catch (Microsoft.Data.SqlClient.SqlException) when (IsCurrent(version, id))
+        catch (Microsoft.Data.SqlClient.SqlException ex) when (IsCurrent(version, id))
         {
             if (reset is null)
             {
                 _model = null;
-                _loadError = "Не удалось загрузить оборудование из-за ошибки соединения или SQL. Повторите загрузку после восстановления соединения.";
+                _loadError = ex.Message;
             }
             else if (IsCurrent(reset))
                 _validationMessage = "Не удалось перечитать оборудование из-за ошибки SQL. Черновик сохранён.";
