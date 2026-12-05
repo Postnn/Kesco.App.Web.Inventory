@@ -22,13 +22,14 @@ public partial class PhoneFormService
     public virtual async Task<PhoneFormData?> GetAsync(int id, bool copy = false, Employee? currentUser = null)
     {
         var canEdit = currentUser?.HasRole(WriteRole) == true;
-        var result = await _db.RunAsync(async connection =>
+        var sql = string.Join("\n", SQLQueries.SELECT_ТелефонДляФормы,
+            SQLQueries.SELECT_ТелефонЧленыГруппы, SQLQueries.SELECT_ТелефонВходитВГруппы,
+            SQLQueries.SELECT_ТелефонПараллельныеВызовы, SQLQueries.SELECT_ТелефонОборудование,
+            SQLQueries.SELECT_ТелефонДругиеНомераОборудования);
+        var parameters = new { Id = id };
+        var result = await _db.RunAsync(sql, parameters, async connection =>
         {
-            var sql = string.Join("\n", SQLQueries.SELECT_ТелефонДляФормы,
-                SQLQueries.SELECT_ТелефонЧленыГруппы, SQLQueries.SELECT_ТелефонВходитВГруппы,
-                SQLQueries.SELECT_ТелефонПараллельныеВызовы, SQLQueries.SELECT_ТелефонОборудование,
-                SQLQueries.SELECT_ТелефонДругиеНомераОборудования);
-            using var reader = await connection.QueryMultipleAsync(sql, new { Id = id });
+            using var reader = await connection.QueryMultipleAsync(sql, parameters);
             var phone = await reader.ReadFirstOrDefaultAsync<Phone>();
             if (phone is null) return null;
             var members = (await reader.ReadAsync<PhoneGroupMember>()).ToList();
@@ -79,11 +80,11 @@ public partial class PhoneFormService
     public virtual async Task<PhoneCapabilities> GetCapabilitiesAsync(int? stationId, int? phoneTypeId, int phoneId)
     {
         if (stationId is null || phoneTypeId is null) return new PhoneCapabilities();
-        return await _db.RunAsync(async connection =>
+        var parameters = new { StationId = stationId.Value, PhoneTypeId = phoneTypeId.Value, PhoneId = phoneId };
+        var sql = string.Join("\n", SQLQueries.SELECT_ТелефонСуществуютПорты,
+            SQLQueries.SELECT_ТелефонАвтонаборДоступен, SQLQueries.SELECT_ТелефонСвободныеПорты);
+        return await _db.RunAsync(sql, parameters, async connection =>
         {
-            var parameters = new { StationId = stationId.Value, PhoneTypeId = phoneTypeId.Value, PhoneId = phoneId };
-            var sql = string.Join("\n", SQLQueries.SELECT_ТелефонСуществуютПорты,
-                SQLQueries.SELECT_ТелефонАвтонаборДоступен, SQLQueries.SELECT_ТелефонСвободныеПорты);
             using var reader = await connection.QueryMultipleAsync(sql, parameters);
             var hasPorts = await reader.ReadFirstOrDefaultAsync<int>() != 0;
             var autoDial = await reader.ReadFirstOrDefaultAsync<int>() != 0;

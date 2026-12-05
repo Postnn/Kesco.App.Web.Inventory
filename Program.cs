@@ -151,6 +151,7 @@ builder.Services.AddScoped<Kesco.App.Web.Inventory.Services.PhoneFormService>();
 
 // Сервис авто-переподключения к БД (оверлей при потере соединения)
 builder.Services.AddScoped<ClayDbReconnectService>();
+builder.Services.AddSingleton(builder.Configuration.BindClayDraftSettings());
 builder.Services.AddScoped<ClayDraftService>();
 builder.Services.AddClayEntityPresence(options => builder.Configuration.GetSection("ClayPresence").Bind(options));
 builder.Services.AddScoped<ClaySelectAdvancedSearchService>();

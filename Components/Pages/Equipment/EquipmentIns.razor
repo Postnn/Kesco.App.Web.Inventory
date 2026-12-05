@@ -27,7 +27,9 @@
 <PageTitle>Ввод оборудования</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@ConfirmExternalExit" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 
-<ClayEntityForm Options="_entityFormOptions">
+<ClayEntityForm Options="_entityFormOptions"
+                Loading="@(_loading || _saving)"
+                LoadingText="@(_saving ? "Создание оборудования…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || !_loaded || !_canEdit || CreationBlocked)" OnClick="@(() => SaveAsync(true))" />
@@ -285,10 +287,3 @@
         }
     </ChildContent>
 </ClayEntityForm>
-
-<MudOverlay Visible="@(_loading || _saving)" DarkBackground="true">
-    <div class="clay-busy">
-        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
-        <span>@(_saving ? "Создание оборудования…" : "Загрузка формы…")</span>
-    </div>
-</MudOverlay>

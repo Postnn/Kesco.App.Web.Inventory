@@ -9,7 +9,9 @@
 
 <PageTitle>Параметры договора Билайн</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
-<ClayEntityForm Options="FormOptions">
+<ClayEntityForm Options="FormOptions"
+                Loading="@(Loading || Busy)"
+                LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="Ok" Disabled="@(Busy || Loading || _openingSim || ConfirmedCleanupPending || _contract is null || Draft is null || Dirty && !CanSave)"
@@ -21,10 +23,6 @@
     </Toolbar>
     <ChildContent>
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Параметры договора Билайн</MudText>
-        @if (Loading)
-        {
-            <MudProgressLinear Indeterminate="true" />
-        }
         @if (Message is not null)
         {
             <MudAlert Severity="Severity.Warning" Class="mb-2">@Message</MudAlert>

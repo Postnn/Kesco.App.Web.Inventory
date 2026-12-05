@@ -3,10 +3,8 @@ using System.Net;
 using System.Security.Cryptography;
 using Clayzor.Lib.DALC;
 using Clayzor.Lib.Entities.Inventory;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Data.SqlClient;
-using Microsoft.Extensions.Hosting;
 
 namespace Kesco.App.Web.Inventory.Services;
 
@@ -72,7 +70,6 @@ internal static class DraftKeyEndpoint
 
     private static bool HasAllowedTransport(HttpContext context) =>
         context.Request.IsHttps ||
-        context.RequestServices.GetService<IWebHostEnvironment>()?.IsDevelopment() == true &&
         context.Connection.RemoteIpAddress is { } remoteAddress && IPAddress.IsLoopback(remoteAddress);
 
     private static bool IsSameOriginRequest(HttpContext context)

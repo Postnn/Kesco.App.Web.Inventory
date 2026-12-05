@@ -20,7 +20,9 @@
 <PageTitle>@Title</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@ConfirmModelExternalExit" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 
-<ClayEntityForm Options="_entityFormOptions">
+<ClayEntityForm Options="_entityFormOptions"
+                Loading="@(_loading || _saving)"
+                LoadingText="@(_saving ? "Сохранение модели…" : "Загрузка модели…")">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || !_loaded || !_canEdit || InputBlocked)" OnClick="@(() => SaveAsync(true))" />
@@ -226,10 +228,3 @@
                      ChangedByUrl="@ChangedByUrl" />
     </Footer>
 </ClayEntityForm>
-
-<MudOverlay Visible="@(_loading || _saving)" DarkBackground="true">
-    <div class="clay-busy">
-        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
-        <span>@(_saving ? "Сохранение модели…" : "Загрузка модели…")</span>
-    </div>
-</MudOverlay>

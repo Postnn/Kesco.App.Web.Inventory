@@ -29,7 +29,9 @@
 <PageTitle>@Title</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(IsModified || _telCloseRevision is not null)" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 
-<ClayEntityForm Options="_entityFormOptions">
+<ClayEntityForm Options="_entityFormOptions"
+                Loading="@(_loading || _saving)"
+                LoadingText="@(_saving ? "Сохранение телефонного номера…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || !_loaded || !_canEdit || _versionConflict || TelWriteBlocked || HasPendingSync || _deleted && _pendingOperations.Count == 0)" OnClick="@(() => SaveAsync(true))" />
@@ -469,13 +471,6 @@
         }
     </Footer>
 </ClayEntityForm>
-
-<MudOverlay Visible="@(_loading || _saving)" DarkBackground="true">
-    <div class="clay-busy">
-        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
-        <span>@(_saving ? "Сохранение телефонного номера…" : "Загрузка формы…")</span>
-    </div>
-</MudOverlay>
 
 @code {
     private RenderFragment FieldWarning(PhoneFieldAvailability availability) => builder =>

@@ -5,7 +5,9 @@
 <PageTitle>Список безопасных и заблокированных адресов</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@NeedsLeaveConfirmation" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 
-<ClayEntityForm Options="_formOptions">
+<ClayEntityForm Options="_formOptions"
+                Loading="@_busy"
+                LoadingText="Выполнение операции…">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="SaveButton" Disabled="@(!CanSave)" OnClick="SaveAsync" />
@@ -19,7 +21,6 @@
         {
             <ClayPresencePanel Target="presenceTarget" />
         }
-        @if (_busy) { <MudProgressLinear Indeterminate="true" /> }
         @if (_error is not null) { <MudAlert Class="mb-2" Severity="Severity.Warning">@_error</MudAlert> }
         @if (_rawPending)
         {

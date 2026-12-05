@@ -4,7 +4,9 @@
 
 <PageTitle>Проверка доступности устройства в сети</PageTitle>
 
-<ClayEntityForm Options="_formOptions">
+<ClayEntityForm Options="_formOptions"
+                Loading="@_initializing"
+                LoadingText="Инициализация проверки…">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="StartButton" Disabled="@(!CanStart)" OnClick="StartAsync" />

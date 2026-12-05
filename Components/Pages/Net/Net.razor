@@ -10,7 +10,9 @@
 <div data-net-operation="@_operationRoot">
 <NavigationLock ConfirmExternalNavigation="@ConfirmNetExternalExit" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 
-<ClayEntityForm Options="_entityFormOptions">
+<ClayEntityForm Options="_entityFormOptions"
+                Loading="@(_loading || _saving || _poeRunning)"
+                LoadingText="@(_poeRunning ? "Перезапуск PoE…" : _saving ? "Сохранение локальной сети…" : "Загрузка локальной сети…")">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || _poeRunning || !_loaded || CurrentUser is null || RequiresReconciliation || OperationBlocked || InputBlocked)" OnClick="@(() => SaveAsync(true))" />
@@ -271,11 +273,4 @@
                      ChangedByUrl="@ChangedByUrl" />
     </Footer>
 </ClayEntityForm>
-
-<MudOverlay Visible="@(_loading || _saving || _poeRunning)" DarkBackground="true">
-    <div class="clay-busy">
-        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
-        <span>@(_poeRunning ? "Перезапуск PoE…" : _saving ? "Сохранение локальной сети…" : "Загрузка локальной сети…")</span>
-    </div>
-</MudOverlay>
 </div>

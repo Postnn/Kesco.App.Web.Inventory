@@ -8,7 +8,9 @@
 <PageTitle>Территория</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 
-<ClayEntityForm Options="FormOptions">
+<ClayEntityForm Options="FormOptions"
+                Loading="@(Loading || Busy)"
+                LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="OkButton" Disabled="@(Busy || Loading || Draft is null || (Dirty && (!CanCommit || _treeWritePending)))" OnClick="@(() => SaveAsync(true))" />
@@ -23,10 +25,6 @@
         </ClayToolbar>
     </Toolbar>
     <ChildContent>
-        @if (Loading)
-        {
-            <MudProgressLinear Indeterminate="true" />
-        }
         @if (Message is not null)
         {
             <MudAlert Severity="Severity.Warning" Class="mb-2">@Message</MudAlert>

@@ -8,7 +8,9 @@
 <PageTitle>Значение атрибута пула</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeLocationAsync" />
 
-<ClayEntityForm Options="FormOptions">
+<ClayEntityForm Options="FormOptions"
+                Loading="@(Loading || Busy)"
+                LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="Ok" Disabled="@(!CanCloseOrSave)" OnClick="@(() => SaveAsync(true))" />
@@ -23,10 +25,6 @@
     </Toolbar>
     <ChildContent>
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Значение атрибута пула</MudText>
-        @if (Loading)
-        {
-            <MudProgressLinear Indeterminate="true" />
-        }
         @if (Message is not null)
         {
             <MudAlert Severity="Severity.Warning" Class="mb-2">@Message</MudAlert>

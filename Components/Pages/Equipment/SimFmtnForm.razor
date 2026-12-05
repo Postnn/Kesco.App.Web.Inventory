@@ -9,7 +9,9 @@
 <PageTitle>Информация о FMTN</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 
-<ClayEntityForm Options="@(new ClayEntityFormOptions { Class = DraftRootClass })">
+<ClayEntityForm Options="@(new ClayEntityFormOptions { Class = DraftRootClass })"
+                Loading="@(Loading || Busy)"
+                LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
             <ClayToolbarButton Options="OkButton" Disabled="@(ChangingIdentity || StorageBlocked || Busy || Loading || Draft is null || (Dirty && !CanCommit))" OnClick="SaveAsync" />
@@ -23,7 +25,6 @@
     </Toolbar>
     <ChildContent>
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Информация о FMTN</MudText>
-        @if (Loading) { <MudProgressLinear Indeterminate="true" /> }
         @if (Message is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@Message</MudAlert> }
         @if (Validation.Count > 0)
         {

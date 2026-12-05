@@ -115,9 +115,10 @@ public partial class EquipmentFormService
             СетевоеИмя = request.NetworkName ?? string.Empty
         };
 
-        return await _db.RunAsync(async connection =>
+        var sql = string.Join("\n", statements);
+        return await _db.RunAsync(sql, parameters, async connection =>
         {
-            using var reader = await connection.QueryMultipleAsync(string.Join("\n", statements), parameters);
+            using var reader = await connection.QueryMultipleAsync(sql, parameters);
             var result = new EquipmentFormReadResult();
             if (request.IncludePhones)
                 result.Phones = (await reader.ReadAsync<EquipmentPhoneLink>()).ToList();
