@@ -138,7 +138,7 @@ public partial class EquipmentFormService
                     if (row.ContractId is int contractId)
                     {
                         var contract = await connection.QuerySingleOrDefaultAsync<MobileContractLookup>(new CommandDefinition(
-                            SQLQueries.SELECT_ДоговорМобильнойСвязиПоИдентификатору,
+                            _db.FormatDistributedQuery(SQLQueries.SELECT_ДоговорМобильнойСвязиПоИдентификатору),
                             new { Id = contractId }, cancellationToken: ct));
                         if (contract?.Id != contractId) return null;
                         customerType = contract.CustomerType;

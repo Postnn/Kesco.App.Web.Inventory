@@ -21,7 +21,7 @@ public partial class EquipmentFormService
                     throw new EquipmentAccountingWriteRejectedException("Недостаточно прав по владельцу бухгалтерского учёта.");
                 if (accounting.EquipmentId != equipmentId || accounting.Id != accountingId || accounting.OwnerId != ownerId)
                     throw new EquipmentAccountingWriteRejectedException("Контекст бухгалтерского учёта изменился.");
-                return await accounting.SaveEnlistedAsync(connection, transaction, token);
+                return await accounting.SaveEnlistedAsync(_db, connection, transaction, token);
             }, ct, ownerId, ownerId is not > 0 ? "Выберите владельца бухгалтерского учёта." : accounting.Validate());
     }
 

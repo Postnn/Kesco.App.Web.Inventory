@@ -624,7 +624,7 @@ public partial class EquipmentFormService
         if (businessToday is null)
             throw new InvalidOperationException("Календарная дата клиента не задана. Проверка технического тарифа отменена.");
         var eligibility = await ExecuteRequiredScalarAsync<int>(
-            SQLQueries.SELECT_ЛицоПерсональныхДанныхСоответствие,
+            _db.FormatDistributedQuery(SQLQueries.SELECT_ЛицоПерсональныхДанныхСоответствие),
             new
             {
                 EquipmentId = equipmentId,

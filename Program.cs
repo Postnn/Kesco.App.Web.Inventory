@@ -16,6 +16,7 @@ using MudBlazor.Extensions;
 using MudBlazor.Extensions.Options;
 using MudBlazor.Services;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.SqlClient;
 using System.Security.Principal;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -227,7 +228,15 @@ app.Run();
 
 DbManager CreateDbManager(IServiceProvider services, string connectionString) =>
     new(connectionString, services.GetRequiredService<ISqlErrorHandler>(),
-        impersonationIdentityResolver: () => ResolveWindowsIdentityAsync(services));
+        impersonationIdentityResolver: () => ResolveWindowsIdentityAsync(services),
+        resourceDataSource: ReadDataSource("DS_resource"), documentDataSource: ReadDataSource("DS_doc"));
+
+string ReadDataSource(string connectionStringName)
+{
+    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig(connectionStringName)
+                           ?? throw new InvalidOperationException($"Не задана строка подключения {connectionStringName}");
+    return new SqlConnectionStringBuilder(connectionString).DataSource;
+}
 
 async Task<WindowsIdentity?> ResolveWindowsIdentityAsync(IServiceProvider services)
 {
