@@ -109,7 +109,7 @@ public partial class EquipmentIns : IAsyncDisposable
     private DateTime? _receiptDate;
     private TimeSpan? _receiptTime = TimeSpan.Zero;
     private bool _sortTypesByName;
-    private bool _loading;
+    private bool _loading = true;
     private bool _saving;
     private bool _loaded;
     private bool _canEdit;

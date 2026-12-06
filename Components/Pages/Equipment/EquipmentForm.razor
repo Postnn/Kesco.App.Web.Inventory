@@ -27,12 +27,9 @@
 
 <div data-draft-owner="@_draftOwner" style="display: contents" inert="@(_mainTransition || _draftAttachingInstance == _draftInstance)">
 <ClayEntityForm @key="_mainFormRevision" Options="_entityFormOptions"
-                ToolbarVisible="@(_model is not null)"
                 Loading="@(_loading || _saving)"
                 LoadingText="@(_saving ? "Сохранение оборудования…" : "Загрузка формы…")">
     <Toolbar>
-        @if (_model is not null)
-        {
         <ClayToolbar>
             @if (ShowOperations)
             {
@@ -79,7 +76,6 @@
                 <ClayToolbarButton Options="_networkHistoryOptions" Disabled="@(_loading || _saving || !_loaded)" OnClick="OpenNetworkNameHistoryAsync" />
             }
         </ClayToolbar>
-        }
     </Toolbar>
     <ChildContent>
         <div style="display: contents" inert="@(MainCloseInProgress || _mainDraftCancelled)">

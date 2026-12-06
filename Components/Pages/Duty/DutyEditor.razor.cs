@@ -82,7 +82,7 @@ public partial class DutyEditor : IAsyncDisposable
     private ElementReference _timeOffControl;
     private IJSObjectReference? _focusModule;
     private FocusTarget _focusTarget;
-    private bool _loading;
+    private bool _loading = true;
     private bool _busy;
     private bool _disposed;
     private DateOnly? _routeDate;
@@ -155,7 +155,7 @@ public partial class DutyEditor : IAsyncDisposable
 
     private async Task LoadAsync()
     {
-        if (_loading || _disposed || _registration is not null) return;
+        if (_disposed || _registration is not null) return;
         _loading = true;
         _failedLoad = false;
         _inputClosed = false;
