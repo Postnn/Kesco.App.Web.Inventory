@@ -763,9 +763,14 @@
 .territorial-search-tree-actions {
     display: flex;
     flex: 0 0 auto;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 4px;
+}
+
+.territorial-search-tree-actions > .mud-button {
+    flex-shrink: 0;
 }
 
 .territorial-search-tree-summary {

@@ -33,6 +33,7 @@
                     <div class="territorial-search-tree-actions">
                         <MudButton Variant="Variant.Text" OnClick="ResetViewAsync" FullWidth="false">Территории</MudButton>
                         <div class="d-flex align-center clay-tree-external-toolbar">
+                            <ClayTreeQuickSearch Tree="_tree" />
                             <MudBadge Content="@(_tree?.ActiveFilterCount ?? 0)"
                                       Visible="@(_tree?.ActiveFilterCount > 0)"
                                       Color="Color.Primary"
