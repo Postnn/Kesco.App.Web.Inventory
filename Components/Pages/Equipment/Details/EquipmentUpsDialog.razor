@@ -2,6 +2,7 @@
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @implements IEquipmentDeferredRawRestore
 @using Clayzor.Lib.Entities.Inventory
+@using Clayzor.Lib.Web.Controls.Components
 @using Clayzor.Lib.Web.Controls.Components.Grid
 @using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Select
@@ -25,6 +26,10 @@
         @if (!string.IsNullOrWhiteSpace(_error))
         {
             <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        @if (_missingServer)
+        {
+            <MudAlert Severity="Severity.Warning">Не указано оборудование</MudAlert>
         }
         @if (Servers.Any(item => !IsComputer(item)))
         {
@@ -64,7 +69,7 @@
                 <ClayFieldChange Changed="@(originalServers is not null && IsComputer(item) && (originalServers.FirstOrDefault(server => server.ServerEquipmentId == item.ServerEquipmentId)?.TurnOffConfigured > 0) != (item.TurnOffConfigured > 0))">
                     <ClayCheckbox State="item.TurnOffConfigured > 0" ReadOnly="@(!IsComputer(item))" OnToggle="() => ToggleServer(item)" Label="Выключение" />
                 </ClayFieldChange>
-                <ClayButton Icon="@Icons.Material.Filled.Delete" Text="Удалить сервер" OnClick="() => Servers.Remove(item)" />
+                <ClayButton Icon="@Icons.Material.Filled.Delete" Text="Удалить сервер" OnClick="() => RemoveServerAsync(item)" />
             </RowActions>
         </ClayGrid>
         </div>
@@ -105,8 +110,8 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelUpsAsync" Disabled="@(_saving || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _saveBlocked || RawRestoreBlocked || BaselineError is not null || CancelPending)" />
+        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelUpsAsync" Disabled="@(_saving || _confirmingServerRemoval || CancelPending)" />
+        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _confirmingServerRemoval || _saveBlocked || RawRestoreBlocked || BaselineError is not null || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
@@ -114,6 +119,8 @@
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClayToolbarButtonOptions _addButtonOptions = new() { Text = "Добавить" };
+    private bool _missingServer;
+    private bool _confirmingServerRemoval;
     private readonly ClaySelectOptions _serverOptions = new() { Label = "Сервер", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите сервер", DraftKey = "ups.server" };
     private readonly ClayGridOptions _serverGridOptions = SectionOptions("ups-servers", "Нет серверов", false);
     private readonly ClayGridOptions _testGridOptions = SectionOptions("ups-tests", "Нет тестов", true);
@@ -224,13 +231,15 @@
 
     private async Task AddServer()
     {
-        if (_addingServer || _serverToAdd is null || Servers.Any(item => item.ServerEquipmentId == _serverToAdd.Value))
+        if (_addingServer || _confirmingServerRemoval || _saving || CancelPending || !IsEditorCurrent())
+            return;
+        _missingServer = _serverToAdd is null or <= 0;
+        if (_missingServer || _serverToAdd is not { } serverId || Servers.Any(item => item.ServerEquipmentId == serverId))
             return;
         _addingServer = true;
         _error = null;
         try
         {
-            var serverId = _serverToAdd.Value;
             var selected = await ServerSource.GetByIdAsync(serverId) ??
                            throw new InvalidOperationException("Выбранное оборудование не найдено. Обновите список.");
             Servers.Add(new UpsServerLink
@@ -253,6 +262,30 @@
         {
             _addingServer = false;
         }
+    }
+
+    private async Task RemoveServerAsync(UpsServerLink item)
+    {
+        if (_confirmingServerRemoval || _saving || CancelPending || !IsEditorCurrent() || !Servers.Contains(item))
+            return;
+        _confirmingServerRemoval = true;
+        var servers = Servers;
+        var name = string.IsNullOrWhiteSpace(item.ServerName) ? item.EquipmentName : item.ServerName;
+        try
+        {
+            var parameters = new DialogParameters<ConfirmDialog>
+            {
+                { dialog => dialog.Title, "Удаление сервера" },
+                { dialog => dialog.Message, $"Вы уверены, что хотите удалить сервер подключения UPS '{name}'?" },
+                { dialog => dialog.ConfirmText, "Да" },
+                { dialog => dialog.CancelText, "Нет" },
+            };
+            var confirmation = await DialogService.ShowAsync<ConfirmDialog>("Удаление сервера", parameters);
+            if (await confirmation.Result is { Canceled: false } && IsEditorCurrent() &&
+                ReferenceEquals(servers, Servers) && !_saving && !CancelPending)
+                Servers.Remove(item);
+        }
+        finally { _confirmingServerRemoval = false; }
     }
 
     private static bool IsComputer(UpsServerLink item) =>
