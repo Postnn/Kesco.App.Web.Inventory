@@ -17,7 +17,12 @@
             }
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <MudAlert Severity="Severity.Error">
+                    @foreach (var line in _error.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
             <div class="equipment-ins-row">
                 <ClayField Options="_ramFieldOptions">
@@ -359,7 +364,7 @@
 
     private async Task Apply()
     {
-        if (_saveBlocked || _loadError is not null)
+        if (_saving || _saveBlocked || CancelPending || RawRestoreBlocked || _loadError is not null)
             return;
         var today = GetToday is null ? Today : (await GetToday()).Date;
         if (!IsEditorCurrent())
@@ -387,7 +392,14 @@
             snapshot.RamDetail = EquipmentComputerDetail.Serialize(snapshot.RamComponents, false);
             snapshot.HdDetail = EquipmentComputerDetail.Serialize(snapshot.HdComponents, true);
             snapshot.SsdDetail = EquipmentComputerDetail.Serialize(snapshot.SsdComponents, false);
-            await ApplyAsync(snapshot, () => snapshot.ValidateConfiguration(today, MemoryBanks));
+            var errors = snapshot.ValidateConfigurationAll(today, MemoryBanks);
+            if (errors.Count == 0 && ExpectedExisting && EditorContext is not null && OpeningMatches(snapshot))
+            {
+                await CancelScopedAsync();
+                return;
+            }
+            await ApplyAsync(snapshot, () => errors.Count == 0
+                ? null : string.Join("\n", errors.Append("Запись не может быть сохранена.")));
             Logger.LogInformation("ComputerApply completed EquipmentId={EquipmentId}", EquipmentId);
         }
         catch (Exception ex) when (ex is FormatException or OverflowException)
@@ -406,6 +418,18 @@
             throw;
         }
     }
+
+    private bool OpeningMatches(EquipmentComputerSnapshot current) =>
+        ComponentsMatch("$ram", current.RamComponents) && ComponentsMatch("$hd", current.HdComponents) &&
+        ComponentsMatch("$ssd", current.SsdComponents) &&
+        !IsFieldChanged(nameof(EquipmentId), EquipmentId) && !IsFieldChanged(nameof(Date), Date) &&
+        !IsFieldChanged(nameof(ExpectedExisting), ExpectedExisting) && !IsFieldChanged(nameof(ChangedAt), ChangedAt) &&
+        !IsFieldChanged(nameof(Configuration1Id), Configuration1Id) && !IsFieldChanged(nameof(Configuration1Date), Configuration1Date) &&
+        !IsFieldChanged(nameof(Configuration2Id), Configuration2Id) && !IsFieldChanged(nameof(Configuration2Date), Configuration2Date) &&
+        !IsFieldChanged(nameof(License), License) && !IsFieldChanged(nameof(Notes), Notes);
+
+    private bool ComponentsMatch(string field, IReadOnlyList<decimal> current) =>
+        OpeningFieldValue<List<decimal?>>(field) is { } original && Values(original).SequenceEqual(current);
 
     private void AddHd() => AddComponent(Hd, HdSlots, DeletedHdSlots);
 
