@@ -153,7 +153,7 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
                     return;
                 if (replacement is null)
                 {
-                    _error = "Не удалось прочитать актуальные данные. Ввод сохранён.";
+                    _error = "Не удалось загрузить исходные данные для сброса. Изменения остались на форме. Продолжите редактирование или повторите загрузку.";
                     return;
                 }
             }
@@ -189,6 +189,10 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
             resetAccepted = true;
             _releaseSensitiveAfterRender = sensitiveLease;
             _error = null;
+        }
+        catch (Clayzor.Lib.Entities.Inventory.EquipmentSimWriteRejectedException error)
+        {
+            if (Current()) _error = $"{error.Message} Изменения остались на форме.";
         }
         catch (Exception error) when (IsRawRestoreFailure(error) || error is System.Data.Common.DbException or
             UnauthorizedAccessException or TimeoutException)

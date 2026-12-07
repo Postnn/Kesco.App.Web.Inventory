@@ -145,7 +145,7 @@ public partial class Tel
         var registration = _telJournal ?? throw new InvalidOperationException("Журнал записи недоступен.");
         // Даже при недоступности хранилища в этом circuit сохраняем самую консервативную фазу.
         _telProgress = progress;
-        if (await registration.SaveTypedScopeAsync(TelProgressScope, JsonSerializer.Serialize(progress)) <= 0)
+        if (registration.IsEnabled && await registration.SaveTypedScopeAsync(TelProgressScope, JsonSerializer.Serialize(progress)) <= 0)
             throw new InvalidOperationException("Журнал не подтвердил фазу операции.");
         ShowPendingAts();
     }

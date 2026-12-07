@@ -358,7 +358,7 @@ public partial class PhoneCodeEntityForm
             if (!Current()) throw new OperationCanceledException(token);
             var lease = new TerritorySearchLease(1, actor.Id, route, previous, requestId, proof, epoch);
             await registration.OpenScopeAsync(TerritorySearchScope, token);
-            if (await registration.SaveTypedScopeAsync(TerritorySearchScope, JsonSerializer.Serialize(lease), token) <= 0)
+            if (registration.IsEnabled && await registration.SaveTypedScopeAsync(TerritorySearchScope, JsonSerializer.Serialize(lease), token) <= 0)
                 throw new InvalidOperationException("Не удалось подтвердить контекст поиска.");
             if (!Current()) throw new OperationCanceledException(token);
         }

@@ -220,7 +220,7 @@ public partial class Tel
     private async Task<long> PersistTelInputScopeAsync(ClayDraftRegistration registration, string json)
     {
         var revision = await registration.SaveTypedScopeAsync(TelInputScope, json, _pageCts.Token);
-        return revision > 0 ? revision : throw new InvalidOperationException("Черновик номера не подтверждён.");
+        return !registration.IsEnabled || revision > 0 ? revision : throw new InvalidOperationException("Черновик номера не подтверждён.");
     }
 
     private string SerializeTelInput(PhoneRelationsSnapshot? relations = null) => JsonSerializer.Serialize(new TelEditorDraft(

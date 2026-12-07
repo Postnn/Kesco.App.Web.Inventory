@@ -100,10 +100,10 @@
     private readonly ClayDateTimeOptions _activationOptions = new() { Label = "Активация", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "sim.activation-date", TimeDraftKey = "sim.activation-time" };
     private readonly ClaySelectOptions _contractOptions = new() { Label = "Договор", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите договор", DraftKey = "sim.contract", ReadOnly = true };
     private readonly ClaySelectOptions _personOptions = new() { Label = "Лицо ПДн", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите лицо персональных данных", DraftKey = "sim.person", ReadOnly = true };
-    private readonly ClayTextBoxOptions _pinOptions = new() { Label = "PIN", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 4, InputType = InputType.Password, Disabled = true };
-    private readonly ClayTextBoxOptions _pin2Options = new() { Label = "PIN2", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 8, InputType = InputType.Password, Disabled = true };
-    private readonly ClayTextBoxOptions _pukOptions = new() { Label = "PUK", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 8, InputType = InputType.Password, Disabled = true };
-    private readonly ClayTextBoxOptions _puk2Options = new() { Label = "PUK2", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 8, InputType = InputType.Password, Disabled = true };
+    private readonly ClayTextBoxOptions _pinOptions = new() { Label = "PIN", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 4, Sensitive = true, Disabled = true };
+    private readonly ClayTextBoxOptions _pin2Options = new() { Label = "PIN2", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 8, Sensitive = true, Disabled = true };
+    private readonly ClayTextBoxOptions _pukOptions = new() { Label = "PUK", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 8, Sensitive = true, Disabled = true };
+    private readonly ClayTextBoxOptions _puk2Options = new() { Label = "PUK2", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 8, Sensitive = true, Disabled = true };
     private ElementReference _sensitiveCancelRoot;
     private int? _freshResetCustomerType;
     private bool _refreshResetAdvisory;

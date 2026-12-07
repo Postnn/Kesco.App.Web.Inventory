@@ -245,7 +245,7 @@ public partial class ModelEquipmentForm
     private static async Task<long> SaveEditorScopeAsync(ClayDraftRegistration registration, string json, CancellationToken ct)
     {
         var revision = await registration.SaveTypedScopeAsync(EditorScope, json, ct);
-        return revision > 0 ? revision : throw new InvalidOperationException("Черновик модели не подтверждён.");
+        return !registration.IsEnabled || revision > 0 ? revision : throw new InvalidOperationException("Черновик модели не подтверждён.");
     }
 
     private bool IsEditorContextCurrent(ClayDraftRegistration registration, int version) =>

@@ -423,7 +423,7 @@ public partial class PhoneTemplateForm
     private static async Task<long> SaveProtectedScopeAsync(ClayDraftRegistration journal, string scope, string snapshot, CancellationToken token)
     {
         var revision = await journal.SaveTypedScopeAsync(scope, snapshot, token);
-        return revision > 0 ? revision : throw new InvalidOperationException("Защищённый черновик не подтверждён.");
+        return !journal.IsEnabled || revision > 0 ? revision : throw new InvalidOperationException("Защищённый черновик не подтверждён.");
     }
 
     private sealed record TemplateDraft(EquipmentModelWriteBaseline Original, string Current)

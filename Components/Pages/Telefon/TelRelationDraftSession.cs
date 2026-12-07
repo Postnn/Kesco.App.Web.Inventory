@@ -130,7 +130,7 @@ public sealed class TelRelationDraftSession<T> where T : class
             if (!_current())
                 return false;
             var parentRevision = await _accept(value);
-            if (parentRevision <= 0 || !_current())
+            if ((_registration.IsEnabled && parentRevision <= 0) || !_current())
                 return false;
             return await ClearAsync(parentRevision);
         }
@@ -263,7 +263,7 @@ public sealed class TelRelationDraftSession<T> where T : class
         if (_closed || !_current() || _published == state)
             return;
         var publish = ++_publishSequence;
-        if (await _registration.SaveTypedScopeAsync(Scope, state, _cancellation) <= 0)
+        if (_registration.IsEnabled && await _registration.SaveTypedScopeAsync(Scope, state, _cancellation) <= 0)
             throw new InvalidOperationException("Хранилище не подтвердило черновик связи.");
         if (!_closed && _current() && publish == _publishSequence)
         {

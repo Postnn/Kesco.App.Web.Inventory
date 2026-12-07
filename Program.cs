@@ -152,7 +152,8 @@ builder.Services.AddScoped<Kesco.App.Web.Inventory.Services.PhoneFormService>();
 
 // Сервис авто-переподключения к БД (оверлей при потере соединения)
 builder.Services.AddScoped<ClayDbReconnectService>();
-builder.Services.AddSingleton(builder.Configuration.BindClayDraftSettings());
+var draftSettings = builder.Configuration.BindClayDraftSettings();
+builder.Services.AddSingleton(draftSettings);
 builder.Services.AddScoped<ClayDraftService>();
 builder.Services.AddClayEntityPresence(options => builder.Configuration.GetSection("ClayPresence").Bind(options));
 builder.Services.AddScoped<ClaySelectAdvancedSearchService>();
@@ -211,7 +212,8 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-Kesco.App.Web.Inventory.Services.DraftKeyEndpoint.Map(app);
+if (draftSettings.Enabled)
+    Kesco.App.Web.Inventory.Services.DraftKeyEndpoint.Map(app);
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseAntiforgery();

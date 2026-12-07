@@ -188,7 +188,7 @@ public partial class EquipmentIns
         {
             var revision = await registration.SaveTypedScopeAsync(CreationScope, later, ct);
             if (!IsCurrentCreationInput(registration, version)) return;
-            if (revision <= 0)
+            if (registration.IsEnabled && revision <= 0)
                 throw new InvalidOperationException("Более поздний ввод ещё не подтверждён.");
             _creationLateEditorPayload = null;
         }

@@ -2,6 +2,7 @@
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
 @inject ClayThemeState ThemeState
 @inject ClayDensityState DensityState
+@inject Clayzor.Lib.Web.Settings.ClayDraftSettings DraftSettings
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -36,7 +37,10 @@
     <script src="_content/Clayzor/js/clayFormWindow.js"></script>
     <script src="_content/Clayzor/js/clayNavigationMenu.js"></script>
     <script src="_content/Clayzor/js/clayTooltipViewport.js"></script>
-    <script src="_content/Clayzor/js/clayDraftStore.js"></script>
+    @if (DraftSettings.Enabled)
+    {
+        <script src="_content/Clayzor/js/clayDraftStore.js"></script>
+    }
 </body>
 </html>
 

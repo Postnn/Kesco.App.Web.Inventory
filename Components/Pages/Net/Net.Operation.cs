@@ -91,7 +91,7 @@ public partial class Net
             if (submitted is not null)
             {
                 var inputRevision = await PersistNetInputAsync(context, submitted);
-                if (inputRevision <= 0 || Snapshot(model) != submitted || !IsCurrentSave(model, version))
+                if ((context.Registration.IsEnabled && inputRevision <= 0) || Snapshot(model) != submitted || !IsCurrentSave(model, version))
                     return false;
             }
 

@@ -127,12 +127,14 @@ public partial class EquipmentFormService
                     {
                         var occupied = await HasChildPresenceRowAsync(connection,
                             EquipmentChildPresenceQueries.SimPresenceRow, new { EquipmentId = equipmentId }, ct);
-                        return occupied ? null : (new EquipmentSimCard { EquipmentId = equipmentId }, 0);
+                        if (occupied)
+                            throw new EquipmentSimWriteRejectedException("Для этого оборудования уже создана запись SIM. Закройте диалог и обновите карточку.");
+                        return (new EquipmentSimCard { EquipmentId = equipmentId }, 0);
                     }
 
                     var row = await EquipmentSimCard.ReadEditorSnapshotAsync(connection, equipmentId, ct);
                     if (row?.EquipmentId != equipmentId || string.IsNullOrEmpty(row.EditorVersion))
-                        return null;
+                        throw new EquipmentSimWriteRejectedException("Сохранённая запись SIM недоступна. Закройте диалог и обновите карточку.");
 
                     var customerType = 0;
                     if (row.ContractId is int contractId)
@@ -140,7 +142,8 @@ public partial class EquipmentFormService
                         var contract = await connection.QuerySingleOrDefaultAsync<MobileContractLookup>(new CommandDefinition(
                             _db.FormatDistributedQuery(SQLQueries.SELECT_ДоговорМобильнойСвязиПоИдентификатору),
                             new { Id = contractId }, cancellationToken: ct));
-                        if (contract?.Id != contractId) return null;
+                        if (contract?.Id != contractId)
+                            throw new EquipmentSimWriteRejectedException("Договор сохранённой SIM недоступен. Проверьте договор и повторите загрузку.");
                         customerType = contract.CustomerType;
                     }
                     return (row, customerType);
