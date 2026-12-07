@@ -77,6 +77,7 @@
     private bool _versionConflict;
     private string _openingNotes = string.Empty;
     private byte _openingRights;
+    private string? _authorizedPassword;
 
     /// <summary>Идентификатор оборудования.</summary>
     [Parameter] public int EquipmentId { get; set; }
@@ -161,6 +162,7 @@
                 var snapshot = await Service.GetAccountEditSnapshotAsync(equipmentId, originalLogin!);
                 if (!IsSecretReadCurrent(version, equipmentId, originalLogin))
                     return;
+                _authorizedPassword = snapshot.Password;
                 if (!_pendingRawRetry || _retryRequiresReopen)
                     Password = snapshot.Password;
                 if (!_draftRestored && OriginalVersion is null && snapshot.LimitedRights == _openingRights &&
@@ -173,6 +175,7 @@
                 if (!IsSecretReadCurrent(version, equipmentId, originalLogin))
                     return;
                 Password = string.Empty;
+                _authorizedPassword = null;
                 _retryRequiresReopen |= _pendingRawRetry;
                 _readFailed = true;
                 _error = ex is UnauthorizedAccessException or InvalidOperationException
@@ -202,6 +205,8 @@
         }
         try
         {
+            if (IsEdit && EditorContext is not null && !_draftRestored && !_pendingRawRetry && !_versionConflict)
+                await AcceptLoadedDraftStateAsync();
             if (EditorContext is not null)
             {
                 if (_pendingRawRetry)
@@ -253,6 +258,7 @@
     internal void AcceptFreshResetPassword(string password)
     {
         Password = password;
+        _authorizedPassword = password;
         _versionConflict = false;
         _readFailed = false;
         _pendingRawRetry = false;
@@ -271,6 +277,12 @@
         if (_loading || _readinessInFlight || _readFailed || _versionConflict)
             return Task.CompletedTask;
         Login = OriginalLogin ?? Login.Trim();
+        if (IsEdit && EditorContext is not null && !_saving && !_saveBlocked && !CancelPending &&
+            !RawRestoreBlocked && _authorizedPassword is { } originalPassword &&
+            string.Equals(originalPassword, Password, StringComparison.Ordinal) &&
+            !IsFieldChanged(nameof(OriginalVersion), OriginalVersion) &&
+            !IsFieldChanged(nameof(LimitedRights), LimitedRights) && !IsFieldChanged(nameof(Notes), Notes))
+            return CancelScopedAsync();
         var draft = new EquipmentAccountDialogResult(
             Login, Password, LimitedRights == true, Notes ?? string.Empty) { OriginalVersion = OriginalVersion };
         return ApplyAsync(draft, () => Login.Length == 0 ? "Укажите логин." : null);
