@@ -82,6 +82,7 @@ public partial class DutyEditor : IAsyncDisposable
     private ElementReference _timeOffControl;
     private IJSObjectReference? _focusModule;
     private FocusTarget _focusTarget;
+    private string? _validationError;
     private bool _loading = true;
     private bool _busy;
     private bool _disposed;
@@ -160,6 +161,7 @@ public partial class DutyEditor : IAsyncDisposable
         _failedLoad = false;
         _inputClosed = false;
         _message = null;
+        _validationError = null;
         var ct = _lifetime.Token;
         try
         {
@@ -444,6 +446,7 @@ public partial class DutyEditor : IAsyncDisposable
         var ct = _lifetime.Token;
         var version = ++_revision;
         _message = null;
+        _validationError = null;
         UpdateOptions();
         try
         {
@@ -494,15 +497,17 @@ public partial class DutyEditor : IAsyncDisposable
 
     private async Task SaveAsync()
     {
-        if (!CanSave || _draft is not { Date: { } date } draft || _registration is not { } registration || CurrentUser is not { } openedBy) return;
+        if (!CanSave || _draft is not { } draft || _registration is not { } registration || CurrentUser is not { } openedBy) return;
         var fact = IsFact;
         var openedBusinessDay = _context?.BusinessDay;
+        _validationError = null;
         var validation = draft.Validate(fact, _workDay);
-        if (validation is not null)
+        if (validation is not null || draft.Date is not { } date)
         {
-            _message = validation;
-            _focusTarget = draft.PlannedId is null ? FocusTarget.Planned :
-                draft.Confirmation == DutyConfirmation.Other && draft.ActualId is null ? FocusTarget.Actual :
+            _validationError = validation;
+            _focusTarget = draft.Date is null ? FocusTarget.None :
+                !fact && draft.PlannedId is null or <= 0 ? FocusTarget.Planned :
+                fact && draft.Confirmation == DutyConfirmation.Other && draft.ActualId is null or <= 0 ? FocusTarget.Actual :
                 ShowTimeOff && draft.WantsTimeOff ? FocusTarget.TimeOff : FocusTarget.None;
             return;
         }
@@ -522,7 +527,7 @@ public partial class DutyEditor : IAsyncDisposable
                 await _form.Validate();
                 if (!_form.IsValid)
                 {
-                    _message = "Проверьте обязательные поля и формат даты.";
+                    _validationError = "Проверьте обязательные поля и формат даты.";
                     return;
                 }
             }
