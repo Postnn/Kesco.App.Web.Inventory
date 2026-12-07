@@ -1655,7 +1655,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             return;
         }
 
-        if (!await ConfirmAsync("Удаление учётной записи", $"Удалить учётную запись «{login}»?") || !Current())
+        if (!await ConfirmAsync("Удаление учётной записи",
+            $"Вы уверены, что хотите удалить информацию об учетной записи оборудования?\nЛогин: {login}") || !Current())
             return;
 
         var version = ++_accountVersion;
