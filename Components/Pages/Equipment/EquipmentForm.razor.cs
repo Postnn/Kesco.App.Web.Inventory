@@ -1172,6 +1172,19 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var clientNow = await GetClientNowAsync();
         if (!IsCurrent(opening))
             return;
+        var openingNotes = existing?.Notes ?? string.Empty;
+        if (!isEdit && !_draftRestoring && _restoredEditorState is null &&
+            _locations.LastOrDefault() is { } previous && !string.IsNullOrWhiteSpace(previous.Notes))
+        {
+            var previousNotes = previous.Notes;
+            var copy = await ConfirmAsync("Сообщение", $"Добавить примечание:\n{previousNotes}\nиз предыдущего расположения?");
+            if (!IsCurrent(opening))
+                return;
+            if (copy && _locations.LastOrDefault() is { } current &&
+                current.FromUtc == previous.FromUtc && current.LocationId == previous.LocationId &&
+                string.Equals(current.Notes, previousNotes, StringComparison.Ordinal))
+                openingNotes = previousNotes;
+        }
         var parameters = new DialogParameters<EquipmentLocationDialog>
         {
             { dialog => dialog.EquipmentId, opening.EquipmentId },
@@ -1183,7 +1196,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.FromDate, fromLocal?.Date },
             { dialog => dialog.FromTime, fromLocal?.TimeOfDay },
             { dialog => dialog.ReturnDate, existing?.ReturnDate },
-            { dialog => dialog.Notes, existing?.Notes ?? string.Empty },
+            { dialog => dialog.Notes, openingNotes },
             { dialog => dialog.Original, original },
             { dialog => dialog.FreshOriginal, existing },
             { dialog => dialog.FreshOriginalActive, freshActive },
@@ -1239,7 +1252,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             return EquipmentEditorSaveResult.Reject("Оборудование не загружено.");
         var isEdit = existing is not null || value.Original is not null;
         if (!isEdit && _locations.LastOrDefault()?.LocationId == value.LocationId)
-            return EquipmentEditorSaveResult.Reject("Оборудование уже находится в выбранном расположении.");
+            return EquipmentEditorSaveResult.Reject("Оборудование уже находится на этом расположении!");
         if (isEdit)
         {
             if (value.Original is null || value.Original.EquipmentId != _model.Id)
