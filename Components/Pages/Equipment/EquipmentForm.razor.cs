@@ -3044,6 +3044,17 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         return errors.Count == 0;
     }
 
+    private static string DescribePhoneSyncTarget(PhoneSyncOperation operation,
+        IReadOnlyList<EquipmentPhoneLink> submittedPhones, IReadOnlyList<EquipmentPhoneLink> originalPhones)
+    {
+        if (operation.Kind != PhoneSyncKind.Xorcom)
+            return $"оборудование №{operation.Key}";
+        var link = int.TryParse(operation.Key, out var phoneId)
+            ? submittedPhones.Concat(originalPhones).FirstOrDefault(phone => phone.PhoneId == phoneId)
+            : null;
+        return string.IsNullOrWhiteSpace(link?.Description) ? $"номер, код {operation.Key}" : $"номер {link.Description}";
+    }
+
     private async Task SaveAsync(bool closeAfterSave)
     {
         if (MainCloseInProgress || _mainDraftCancelled)
@@ -3132,6 +3143,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             _originalSnapshot = submitted;
             SetAccountingBaseline();
             var warnings = new List<string>();
+            var synchronizedTargets = new List<string>();
             var unknownSync = false;
             if (phonesModified && phoneIntent is null)
             {
@@ -3152,9 +3164,13 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                         attempt.Intent.Origin != EquipmentPhoneSyncOrigin.EquipmentSave || attempt.Intent.EquipmentId != model.Id)
                         throw new InvalidOperationException("Ответ АТС не соответствует исходной серверной попытке.");
                     var errors = attempt.Operations.Where(result => result.Phase != PhoneSyncPhase.Succeeded).ToList();
-                    warnings.AddRange(errors.Select(result => string.IsNullOrWhiteSpace(result.Error)
-                        ? result.IsUnknown ? "Результат одной из операций АТС неизвестен." : "Одна из операций АТС не выполнена."
-                        : result.Error));
+                    string Target(PhoneSyncOperation operation) => DescribePhoneSyncTarget(operation, submittedPhones, originalPhones);
+                    synchronizedTargets.AddRange(attempt.Operations.Where(result => result.Phase == PhoneSyncPhase.Succeeded)
+                        .Select(result => Target(result.Operation)));
+                    warnings.AddRange(errors.Select(result => $"{Target(result.Operation)} — " +
+                        (string.IsNullOrWhiteSpace(result.Error)
+                            ? result.IsUnknown ? "результат операции неизвестен." : "операция не выполнена."
+                            : result.Error)));
                     if (attempt.PlanningError is { } planningError)
                         warnings.Add(planningError + " Повторите планирование через «Применить».");
                     unknownSync = errors.Any(result => result.IsUnknown);
@@ -3205,10 +3221,13 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             await LoadCurrentAsync(model.Id);
             if (_disposed || Id != model.Id || CurrentUser?.Id != actor.Id)
                 return;
+            var synchronized = synchronizedTargets.Count == 0 ? null
+                : "Синхронизация выполнена: " + string.Join(", ", synchronizedTargets.Distinct()) + ".";
             if (warnings.Count > 0)
-                _warningMessage = "Основные данные и телефонные связи сохранены.\n" + string.Join("\n", warnings);
+                _warningMessage = "Основные данные и телефонные связи сохранены.\n" +
+                    (synchronized is null ? string.Empty : synchronized + "\n") + string.Join("\n", warnings);
             else if (phoneIntent is not null)
-                ShowStatus("Основные данные и телефонные связи сохранены. Синхронизация с АТС выполнена.");
+                ShowStatus("Основные данные и телефонные связи сохранены. " + (synchronized ?? "Синхронизация с АТС выполнена."));
         }
         catch (OperationCanceledException) when (_disposed || !IsCurrentSave(model, version))
         {
