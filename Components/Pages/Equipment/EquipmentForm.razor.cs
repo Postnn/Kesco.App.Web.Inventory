@@ -345,8 +345,9 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
-            if (!_disposed && version == _accountSecretVersion)
-                _validationMessage = $"Не удалось прочитать пароль. {ErrorDetails(ex)}";
+            if (!_disposed && version == _accountSecretVersion && _model?.Id == equipmentId &&
+                _accounts.Any(item => item.Login == login) && FindSqlException(ex) is null)
+                Snackbar.Add("Невозможно получить пароль по указанным параметрам.", Severity.Warning);
         }
         finally
         {
@@ -1020,9 +1021,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task EditPhoneReturnAsync(EquipmentPhoneLink item)
     {
-        if (_model is not { } model || CurrentUser is not { } actor || !CanEditPhones || _saving ||
-            item.EquipmentId != model.Id || item.PhoneId <= 0 || !_phones.Contains(item))
+        if (_model is not { } model || CurrentUser is not { } actor || !CanEditPhones || _saving)
             return;
+        const string missingPhone = "Не удалось найти телефонный номер в списке. Обновите карточку оборудования.";
+        if (item.EquipmentId != model.Id || item.PhoneId <= 0 || !_phones.Contains(item))
+        {
+            _validationMessage = missingPhone;
+            return;
+        }
 
         var opening = CaptureEditorOpening();
         var phoneId = item.PhoneId;
@@ -1049,8 +1055,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var result = await ShowDialogAsync<EquipmentPhoneDialog>("Срок возврата", parameters,
             draftKey: phoneId.ToString(System.Globalization.CultureInfo.InvariantCulture), openingContext: opening,
             readFreshCancellationState: ReadCancellationStateAsync, newCancellationRecord: original is null);
-        if (result is null || result.Canceled || result.Data is not EquipmentPhoneReturnResult value || !OwnsLink())
+        if (result is null || result.Canceled || result.Data is not EquipmentPhoneReturnResult value)
             return;
+        if (!OwnsLink())
+        {
+            if (IsCurrentCore(opening) && CurrentUser?.Id == actor.Id && CanEditPhones && !_phones.Contains(item))
+                _validationMessage = missingPhone;
+            return;
+        }
         item.ReturnDate = value.ReturnDate;
         item.Notes = value.Notes;
 
@@ -1945,7 +1957,12 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         {
             var snapshot = await Service.GetSimEditorSnapshotAsync(opening.EquipmentId);
             if (!IsCurrent(opening) || openingVersion != _simVersion) return;
-            if (snapshot?.EditorVersion is null || snapshot.CaptureOriginal() != existing.CaptureOriginal())
+            if (snapshot is null)
+            {
+                _validationMessage = "Не удалось получить информацию о sim-карте!";
+                return;
+            }
+            if (snapshot.EditorVersion is null || snapshot.CaptureOriginal() != existing.CaptureOriginal())
             {
                 _validationMessage = "Сведения SIM изменились. Сверьте актуальные данные перед удалением.";
                 return;
@@ -2525,19 +2542,19 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             return;
         if (IsModified)
         {
-            _validationMessage = "Сохраните оборудование перед просмотром конфигурации.";
+            _validationMessage = "Данные на форме были изменены, сохраните оборудование перед просмотром конфигурации.";
             return;
         }
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(_model.MacAddress))
-            errors.Add("Укажите MAC-адрес.");
+            errors.Add("Не заполнено поле MAC.");
         if (_model.PhonePoolId is null or <= 0)
-            errors.Add("Выберите телефонный пул.");
+            errors.Add("Не выбран пул телефона.");
         if (string.IsNullOrWhiteSpace(_selectedModel?.PhoneTemplate))
-            errors.Add("Для модели не задан шаблон конфигурации.");
+            errors.Add("Для модели оборудования не задан шаблон конфигурации.");
         if (errors.Count > 0)
         {
-            _validationMessage = string.Join(" ", errors);
+            _validationMessage = string.Join("\n", errors);
             return;
         }
         await OpenWindowAsync($"/Equipment/PhoneConfigHandler.ashx?mac={Uri.EscapeDataString(_model.MacAddress!)}", $"phone-config:{_model.Id}");
@@ -2570,7 +2587,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var equipmentId = model.Id;
         var editorVersion = _operationVersion;
         var expectedCount = _networkAttachmentCount;
-        if (!attach && !await ConfirmAsync("Отключение сети", "Отключить оборудование от рабочей сети?"))
+        if (!attach && !await ConfirmAsync("Отключение сети", "Вы действительно хотите отсоединить данное оборудование от рабочей сети?"))
             return;
         if (!IsCurrentSave(model, editorVersion) || CurrentUser?.Id != actor.Id || _saving || _activeEditor is not null)
             return;
@@ -3009,17 +3026,21 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             return false;
         var errors = new List<string>();
         if (_mainConflictMessage is not null) errors.Add(_mainConflictMessage);
-        if (_model.EquipmentTypeId is null || _model.ModelId is null) errors.Add("Выберите тип и модель оборудования.");
-        if (_model.OwnerId is null) errors.Add("Укажите владельца оборудования.");
+        if (_model.DocumentWriteOffId is not null && _writeOffDate is null) errors.Add("Не указана дата списания.");
+        if (_model.EquipmentTypeId != (int)ТипыОборудования.SIM_карта && _writeOffDate is not null && _model.DocumentWriteOffId is null) errors.Add("Не указан документ списания.");
+        if (_model.OwnerId is null) errors.Add("Не указан владелец оборудования.");
+        if (_model.EquipmentTypeId is null || _model.ModelId is null) errors.Add("Не указана модель оборудования.");
         if (_selectedType?.IsSerialNumberRequired > 0 && string.IsNullOrWhiteSpace(_model.SerialNumber)) errors.Add("Укажите серийный номер.");
-        if (_model.DocumentWriteOffId is not null && _writeOffDate is null) errors.Add("Укажите дату списания.");
-        if (_model.EquipmentTypeId != (int)ТипыОборудования.SIM_карта && _writeOffDate is not null && _model.DocumentWriteOffId is null) errors.Add("Укажите документ списания.");
-        if (_selectedType?.MacAddressCount > 0 &&
-            (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress) ||
-             !global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress2) ||
-             !global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddressIlo)))
-            errors.Add("MAC-адрес должен содержать 12 hex-символов; допустимы разделители пробел, двоеточие, дефис и точка.");
-        _validationMessage = errors.Count == 0 ? null : string.Join(" ", errors);
+        if (_selectedType?.MacAddressCount > 0)
+        {
+            if (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress))
+                errors.Add("MAC1 адрес указан неверно.");
+            if (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress2))
+                errors.Add("MAC2 адрес указан неверно.");
+            if (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddressIlo))
+                errors.Add("MAC iLO адрес указан неверно.");
+        }
+        _validationMessage = errors.Count == 0 ? null : string.Join("\n", errors);
         return errors.Count == 0;
     }
 
@@ -3131,7 +3152,9 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                         attempt.Intent.Origin != EquipmentPhoneSyncOrigin.EquipmentSave || attempt.Intent.EquipmentId != model.Id)
                         throw new InvalidOperationException("Ответ АТС не соответствует исходной серверной попытке.");
                     var errors = attempt.Operations.Where(result => result.Phase != PhoneSyncPhase.Succeeded).ToList();
-                    warnings.AddRange(errors.Select(result => result.Error!));
+                    warnings.AddRange(errors.Select(result => string.IsNullOrWhiteSpace(result.Error)
+                        ? result.IsUnknown ? "Результат одной из операций АТС неизвестен." : "Одна из операций АТС не выполнена."
+                        : result.Error));
                     if (attempt.PlanningError is { } planningError)
                         warnings.Add(planningError + " Повторите планирование через «Применить».");
                     unknownSync = errors.Any(result => result.IsUnknown);
@@ -3179,9 +3202,13 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 await CloseAfterMainSaveAsync();
                 return;
             }
-            await LoadCurrentAsync(Id);
-            if (warnings.Count > 0 && !_disposed)
-                _warningMessage = "Основные данные и телефонные связи сохранены. " + string.Join(" ", warnings);
+            await LoadCurrentAsync(model.Id);
+            if (_disposed || Id != model.Id || CurrentUser?.Id != actor.Id)
+                return;
+            if (warnings.Count > 0)
+                _warningMessage = "Основные данные и телефонные связи сохранены.\n" + string.Join("\n", warnings);
+            else if (phoneIntent is not null)
+                ShowStatus("Основные данные и телефонные связи сохранены. Синхронизация с АТС выполнена.");
         }
         catch (OperationCanceledException) when (_disposed || !IsCurrentSave(model, version))
         {
