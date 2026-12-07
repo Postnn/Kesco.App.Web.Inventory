@@ -101,7 +101,10 @@
             if (!string.IsNullOrWhiteSpace(_warningMessage))
             {
                 <MudAlert Severity="Severity.Warning" Class="mb-3">
-                    <div>@_warningMessage</div>
+                    @foreach (var line in _warningMessage.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
                     @if (_mainConflictFresh is not null)
                     {
                         <div class="d-flex flex-wrap gap-2 mt-2">
@@ -129,7 +132,12 @@
             }
             if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
-                <MudAlert Severity="Severity.Error" Class="mb-3">@_validationMessage</MudAlert>
+                <MudAlert Severity="Severity.Error" Class="mb-3">
+                    @foreach (var line in _validationMessage.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
 
             @if (_upsLinks.Count > 0 && !HideNetworkAndUps)
