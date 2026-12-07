@@ -19,6 +19,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.SqlClient;
 using System.Security.Principal;
 
+ClayCorporateCulture.Apply();
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Конфигурация: appsettings.json + web.config
