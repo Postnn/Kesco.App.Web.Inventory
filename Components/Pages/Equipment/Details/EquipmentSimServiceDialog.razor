@@ -14,7 +14,12 @@
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <MudAlert Severity="Severity.Error">
+                    @foreach (var line in _error.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.ServiceTypeId != baseline.ServiceTypeId)">
@@ -96,18 +101,30 @@
     [Parameter] public Func<Task<DateTime>>? GetToday { get; set; }
 
     private bool IsEdit => Value.Id > 0;
+    private bool _initialized;
 
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        if (!_initialized)
+        {
+            _initialized = true;
+            if (!IsEdit)
+                Value.DateFrom ??= Today?.Date;
+        }
         _typeOptions.ReadOnly = IsEdit;
-        _nameOptions.ReadOnly = IsEdit && !string.IsNullOrWhiteSpace(Value.ServiceTypeId);
+        UpdateNameReadOnly();
         _costOptions.ReadOnly = !IsEdit;
     }
+
+    private void UpdateNameReadOnly() => _nameOptions.ReadOnly =
+        !string.IsNullOrWhiteSpace(Value.ServiceTypeId) &&
+        (IsEdit || Types.Any(item => item.Id == Value.ServiceTypeId && !string.IsNullOrWhiteSpace(item.Name)));
 
     private void OnTypeChanged(string? id)
     {
         Value.ServiceTypeId = id ?? string.Empty;
+        UpdateNameReadOnly();
         var type = Types.FirstOrDefault(item => item.Id == id);
         if (type is null)
             return;
@@ -122,13 +139,31 @@
 
     private async Task Apply()
     {
-        if (RawRestoreBlocked)
+        if (_saving || _saveBlocked || CancelPending || RawRestoreBlocked || !IsEditorCurrent())
             return;
         var today = GetToday is null ? Today : (await GetToday()).Date;
         if (!IsEditorCurrent())
             return;
-        await ApplyAsync(Value, () => today is null
-            ? "Календарная дата клиента не задана. Сохранение дополнительной услуги SIM отменено."
-            : Value.Validate(today.Value));
+        if (today is null)
+        {
+            await ApplyAsync(Value, () => "Календарная дата клиента не задана. Сохранение дополнительной услуги SIM отменено.");
+            return;
+        }
+
+        var errors = Value.ValidateAll(today.Value);
+        if (errors.Count == 0 && IsEdit && EditorContext is not null &&
+            OpeningFieldValue<EquipmentSimService>(nameof(Value)) is { } original && SameEditableFields(original, Value))
+        {
+            await CancelScopedAsync();
+            return;
+        }
+        await ApplyAsync(Value, () => errors.Count == 0
+            ? null : string.Join("\n", errors.Append("Запись не может быть сохранена.")));
     }
+
+    private static bool SameEditableFields(EquipmentSimService original, EquipmentSimService current) =>
+        original.Id == current.Id && original.ServiceTypeId == current.ServiceTypeId &&
+        original.ServiceName == current.ServiceName && original.DateFrom?.Date == current.DateFrom?.Date &&
+        original.DateTo?.Date == current.DateTo?.Date && original.ActivationCost == current.ActivationCost &&
+        original.DailyCost == current.DailyCost && original.MonthlyCost == current.MonthlyCost;
 }
