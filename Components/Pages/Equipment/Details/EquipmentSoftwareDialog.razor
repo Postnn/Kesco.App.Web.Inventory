@@ -1,11 +1,13 @@
 @inherits EquipmentEditorDialogBase<EquipmentSoftwareInstallation>
 @implements IEquipmentDeferredRawRestore
 @using Clayzor.Lib.Entities.Inventory
+@using Clayzor.Lib.Web.Controls.Components
 @using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Select
 @using Clayzor.Lib.Web.DBSelect.Equipment
 @using Kesco.App.Web.Inventory.Components.Layout
 @inject SoftwareEquipmentSelectDataSource SoftwareSource
+@inject IDialogService ConfirmationDialogs
 
 <MudDialog>
     <TitleContent>Установленное ПО</TitleContent>
@@ -17,7 +19,12 @@
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <MudAlert Severity="Severity.Error">
+                    @foreach (var line in _error.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.SoftwareId != baseline.SoftwareId)" WatchLookupRaw="true">
@@ -58,8 +65,8 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _saveBlocked || RawRestoreBlocked || CancelPending)" />
+        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || _confirmingUninstall || CancelPending)" />
+        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _confirmingUninstall || _saveBlocked || RawRestoreBlocked || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
@@ -72,16 +79,10 @@
     private readonly ClayDatePickerOptions _installedAtOptions = new() { Label = "Установлено с", LabelPlacement = ClayLabelPlacement.Left, Required = true, DraftKey = "software.installed-at" };
     private readonly ClayDatePickerOptions _uninstalledAtOptions = new() { Label = "Деинсталлировано", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "software.uninstalled-at" };
     private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "software.notes" };
+    private bool _confirmingUninstall;
 
     /// <summary>Редактируемая запись установки.</summary>
     [Parameter] public EquipmentSoftwareInstallation Value { get; set; } = new();
-
-    /// <inheritdoc />
-    protected override void OnParametersSet() =>
-        _okButtonOptions.Text = Value.UninstalledAt is null ? "OK" : "Подтвердить деинсталляцию";
-
-    /// <inheritdoc />
-    protected override void OnDraftStateRestored() => OnParametersSet();
 
     private void OnSoftwareChanged(SoftwareEquipmentLookup? software)
     {
@@ -92,8 +93,59 @@
     private void OnUninstalledAtChanged(DateTime? value)
     {
         Value.UninstalledAt = value;
-        _okButtonOptions.Text = value is null ? "OK" : "Подтвердить деинсталляцию";
     }
 
-    private Task Apply() => ApplyAsync(Value, Value.Validate);
+    private async Task Apply()
+    {
+        if (_saving || _confirmingUninstall || _saveBlocked || RawRestoreBlocked || CancelPending || !IsEditorCurrent())
+            return;
+
+        var errors = Value.ValidateAll();
+        if (errors.Count > 0)
+        {
+            await ApplyAsync(Value, () => string.Join("\n", errors.Append("Запись не может быть сохранена.")));
+            return;
+        }
+
+        if (Value.Id > 0 && EditorContext is not null &&
+            OpeningFieldValue<EquipmentSoftwareInstallation>(nameof(Value)) is { } original && SameEditableFields(original, Value))
+        {
+            await CancelScopedAsync();
+            return;
+        }
+
+        if (Value.UninstalledAt is not null)
+        {
+            var before = EquipmentEditorStateStore.Capture(this);
+            _error = null;
+            _confirmingUninstall = true;
+            try
+            {
+                var parameters = new DialogParameters<ConfirmDialog>
+                {
+                    { item => item.Title, "Сообщение" },
+                    { item => item.Message, "Вы уверены, что полностью удалили это ПО с оборудования?" },
+                    { item => item.ConfirmText, "Да, полностью удалено" },
+                    { item => item.CancelText, "Нет, не удалено" },
+                };
+                var confirmation = await ConfirmationDialogs.ShowAsync<ConfirmDialog>("Сообщение", parameters);
+                if (await confirmation.Result is not { Canceled: false } || !IsEditorCurrent())
+                    return;
+                if (before != EquipmentEditorStateStore.Capture(this))
+                {
+                    _error = "Данные установки изменились. Проверьте ввод и повторите сохранение.";
+                    return;
+                }
+            }
+            finally { _confirmingUninstall = false; }
+        }
+
+        await ApplyAsync(Value, () => null);
+    }
+
+    private static bool SameEditableFields(EquipmentSoftwareInstallation original, EquipmentSoftwareInstallation current) =>
+        original.Id == current.Id && original.EquipmentId == current.EquipmentId && original.ChangedAt == current.ChangedAt &&
+        original.SoftwareId == current.SoftwareId && original.Installed == current.Installed && original.Distribution == current.Distribution &&
+        original.InstalledAt?.Date == current.InstalledAt?.Date && original.UninstalledAt?.Date == current.UninstalledAt?.Date &&
+        original.Notes == current.Notes;
 }
