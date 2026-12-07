@@ -99,7 +99,7 @@ public partial class EquipmentFormService
             if (string.IsNullOrEmpty(phone) || !string.Equals(phone, openingPhone, StringComparison.Ordinal))
                 return null;
             if (serviceId == 0)
-                return new EquipmentSimService { EquipmentId = equipmentId, PhoneNumber = phone };
+                return new EquipmentSimService { EquipmentId = equipmentId, PhoneNumber = phone, DateFrom = businessDay.Date };
 
             var rows = await connection.QueryAsync<EquipmentSimService>(new CommandDefinition(
                 SQLQueries.SELECT_SIMКартыДопУслугиСотОператора_КодОборудования,
