@@ -3968,7 +3968,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 parameters.Add(nameof(EquipmentEditorDialogBase<object>.PresenceTarget), presenceTarget);
         }
         options ??= new DialogOptionsEx();
-        options.MaxWidth = MaxWidth.Medium;
+        var narrowDialog = options.MaxWidth is null && typeof(T) != typeof(EquipmentUpsDialog);
+        options.MaxWidth ??= MaxWidth.Medium;
         options.FullWidth = true;
         if (editorContext?.Cancellation is not null)
         {
@@ -3978,7 +3979,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         options.DragMode = MudDialogDragMode.Simple;
         options.DialogAppearance ??= new MudBlazor.Extensions.Core.MudExAppearance();
-        options.DialogAppearance.Class = $"{options.DialogAppearance.Class} equipment-draft-dialog-{_draftOwner}".Trim();
+        var widthClass = narrowDialog ? " clay-dialog--narrow" : string.Empty;
+        options.DialogAppearance.Class = $"{options.DialogAppearance.Class} equipment-draft-dialog-{_draftOwner}{widthClass}".Trim();
         var nestedTestId = _draftRestoring ? _activeEditor?.NestedTestId : null;
         _activeEditor = new EquipmentDraftEditor(typeof(T).Name, draftKey, nestedTestId);
         var draftScope = ActiveDraftScope;

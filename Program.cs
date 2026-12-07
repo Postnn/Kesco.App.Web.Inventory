@@ -22,25 +22,12 @@ using System.Security.Principal;
 var builder = WebApplication.CreateBuilder(args);
 
 // Конфигурация: appsettings.json + web.config
-builder.Configuration.AddWebConfig();
+var webConfigPath = Path.Combine(builder.Environment.ContentRootPath, "web.config");
+builder.Configuration.AddWebConfig(webConfigPath);
+builder.Configuration.AddWebConfigUriSettings(webConfigPath);
 builder.Configuration["Sql:UseWindowsImpersonation"] = WebConfigExtensions.ReadAppSettingFromWebConfig("Sql:UseWindowsImpersonation")
     ?? builder.Configuration["Sql:UseWindowsImpersonation"];
-builder.Configuration["URI_user_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_user_form");
-builder.Configuration["URI_model_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_model_form");
-builder.Configuration["URI_tel_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_tel_form");
 builder.Configuration["pickupGroups"] = WebConfigExtensions.ReadAppSettingFromWebConfig("pickupGroups");
-builder.Configuration["URI_equipment_form_ins"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_equipment_form_ins");
-builder.Configuration["URI_equipment_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_equipment_form");
-builder.Configuration["URI_net_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_net_form");
-builder.Configuration["URI_area_search_tree"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_area_search_tree");
-builder.Configuration["URI_area_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_area_form");
-builder.Configuration["URI_telcode_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_telcode_form");
-builder.Configuration["URI_sim_fmtn"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_sim_fmtn");
-builder.Configuration["URI_inventory_rpt_modifications"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_inventory_rpt_modifications");
-builder.Configuration["URI_styles"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_styles");
-builder.Configuration["URI_user_search"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_user_search");
-builder.Configuration["URI_resource_form"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_resource_form");
-builder.Configuration["URI_resource_search"] = WebConfigExtensions.ReadAppSettingFromWebConfig("URI_resource_search");
 var claySettings = builder.Configuration.BindClaySettings();
 builder.Services.AddSingleton(claySettings);
 Clayzor.Lib.Entities.MedicalTests.DapperColumnMapper.Initialize();

@@ -86,7 +86,7 @@
 }
 
 .mud-dialog .equipment-ins-row + .equipment-ins-row {
-    margin-top: 6px;
+    margin-top: var(--clay-form-row-gap);
 }
 
 .mud-dialog .equipment-ins-secrets {
@@ -140,7 +140,7 @@
 
 .equipment-computer-configuration {
     display: grid;
-    grid-template-columns: minmax(320px, 1fr) var(--clay-date-time-width);
+    grid-template-columns: minmax(320px, 1fr) var(--clay-date-width);
     gap: 8px;
 }
 
@@ -149,7 +149,12 @@
 }
 
 .equipment-form {
-    --clay-field-label-width: 11rem;
+    --clay-field-label-width: 8.5rem;
+}
+
+.equipment-form .clay-field--left > .clay-field-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .equipment-form-fields {
@@ -219,13 +224,13 @@
 }
 
 .equipment-form-model-meta {
-    margin-left: calc(var(--clay-field-label-width) + 8px);
+    margin-left: calc(var(--clay-field-label-width) + var(--clay-field-label-gap));
     color: var(--mud-palette-text-secondary);
     font-size: var(--clay-font-size-small);
 }
 
 .equipment-form-field-content {
-    margin-left: calc(var(--clay-field-label-width) + 8px);
+    margin-left: calc(var(--clay-field-label-width) + var(--clay-field-label-gap));
 }
 
 .equipment-ups-summary {
@@ -435,11 +440,6 @@
 
 .phone-form {
     --clay-field-label-width: 14.375rem;
-    --clay-form-row-gap: 5px;
-}
-
-:root[data-density="compact"] .phone-form {
-    --clay-form-row-gap: 4px;
 }
 
 .phone-form-fields {
