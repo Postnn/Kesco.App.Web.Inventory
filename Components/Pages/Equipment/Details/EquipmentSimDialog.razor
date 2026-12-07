@@ -59,7 +59,7 @@
                                 SelectedItemChanged="OnPersonalDataChanged"
                                 Options="_personOptions" />
                 </ClayFieldChange>
-                <ClayToolbarButton Options="_fillButtonOptions" OnClick="FillPersonalDataAsync" Disabled="@(CurrentEmployeeId is null)" />
+                <ClayToolbarButton Options="_fillButtonOptions" OnClick="FillPersonalDataAsync" Disabled="@(!_ready || _saving || CancelPending)" />
             </div>
             @if (!string.IsNullOrWhiteSpace(_personalDataAdvisoryError))
             {
@@ -130,6 +130,11 @@
     private bool _pendingRawRetry;
     private bool _retryRequiresReopen;
     private bool _versionConflict;
+    private (DateTime? Date, TimeSpan? Time)? _openingActivation;
+    private (string? Pin, string? Pin2, string? Puk, string? Puk2)? _openingSecrets;
+
+    private (string? Pin, string? Pin2, string? Puk, string? Puk2) CurrentSecrets =>
+        (Secrets.Pin, Secrets.Pin2, Secrets.Puk, Secrets.Puk2);
 
     /// <summary>Идентификатор оборудования.</summary>
     [Parameter] public int EquipmentId { get; set; }
@@ -170,6 +175,7 @@
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        _openingActivation ??= (ActivatedDate?.Date, ActivatedTime);
         PersonalDataSource.EquipmentId = EquipmentId;
         PersonalDataSource.ContractId = ContractId;
         PersonalDataSource.TechnicalTariffs = Configuration["technicalTariffs"] ?? string.Empty;
@@ -191,6 +197,7 @@
         if (_freshResetCustomerType is { } customerType)
         {
             _freshResetCustomerType = null;
+            _openingActivation = (ActivatedDate?.Date, ActivatedTime);
             PersonalDataSource.CustomerType = customerType;
             _restoreContractPending = false;
             _refreshResetAdvisory = true;
@@ -332,6 +339,7 @@
                 Secrets.Pin2 = snapshot.Secrets.Pin2;
                 Secrets.Puk = snapshot.Secrets.Puk;
                 Secrets.Puk2 = snapshot.Secrets.Puk2;
+                _openingSecrets = !_versionConflict ? CurrentSecrets : null;
             }
             _secretReady = true;
         }
@@ -383,7 +391,11 @@
     private void SetSecretInputsDisabled(bool disabled) =>
         _pinOptions.Disabled = _pin2Options.Disabled = _pukOptions.Disabled = _puk2Options.Disabled = disabled;
 
-    private void ClearSecrets() => Secrets.Pin = Secrets.Pin2 = Secrets.Puk = Secrets.Puk2 = string.Empty;
+    private void ClearSecrets()
+    {
+        Secrets.Pin = Secrets.Pin2 = Secrets.Puk = Secrets.Puk2 = string.Empty;
+        _openingSecrets = null;
+    }
 
     private async Task OnContractChanged(MobileContractLookup? contract)
     {
@@ -414,36 +426,48 @@
 
     private async Task FillPersonalDataAsync()
     {
-        if (CurrentEmployeeId is null)
+        if (!_ready || _saving || CancelPending || !IsEditorCurrent())
             return;
         var version = ++_personVersion;
         var selectionRevision = _personSelectionRevision;
         var equipmentId = EquipmentId;
         var contractId = ContractId;
+        bool Current() => IsEditorCurrent() && version == _personVersion && selectionRevision == _personSelectionRevision &&
+            equipmentId == EquipmentId && contractId == ContractId && !_saving && !CancelPending;
         try
         {
-            var personId = await Service.GetEmployeePersonIdAsync(CurrentEmployeeId.Value);
-            if (!IsEditorCurrent() || version != _personVersion || selectionRevision != _personSelectionRevision ||
-                equipmentId != EquipmentId || contractId != ContractId || personId is null)
+            var equipment = await Service.GetAsync(equipmentId);
+            if (!Current()) return;
+            if (equipment?.Id != equipmentId)
+            {
+                _error = $"Не удалось получить доступ к оборудованию #{equipmentId}. Текущий выбор не изменён.";
                 return;
+            }
+            if (equipment.EmployeeId is not > 0)
+            {
+                _error = $"Оборудование #{equipmentId} никому не выдано. Текущий выбор не изменён.";
+                return;
+            }
+            var employeeId = equipment.EmployeeId.Value;
+            var personId = await Service.GetEmployeePersonIdAsync(employeeId);
+            if (!Current()) return;
+            if (personId is null or <= 0)
+            {
+                _error = $"Сотрудник #{employeeId} недоступен или для него не указано лицо. Текущий выбор не изменён.";
+                return;
+            }
+            _error = null;
             PersonalDataPersonId = personId;
             _resolvedPersonalDataPersonId = personId;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
-            if (!IsEditorCurrent() || version != _personVersion || selectionRevision != _personSelectionRevision ||
-                equipmentId != EquipmentId || contractId != ContractId)
-                return;
-            _error = ex is Microsoft.Data.SqlClient.SqlException
-                ? "Не удалось определить лицо персональных данных. Повторите попытку."
-                : ex.Message;
-        }
-        if (!IsEditorCurrent() || version != _personVersion || selectionRevision != _personSelectionRevision ||
-            equipmentId != EquipmentId || contractId != ContractId)
+            if (Current())
+                _error = "Не удалось определить лицо персональных данных. Текущий выбор не изменён. Повторите попытку.";
             return;
-        await RefreshPersonalDataAdvisoryAsync();
-        if (IsEditorCurrent())
-            await InvokeAsync(StateHasChanged);
+        }
+        if (Current())
+            await RefreshPersonalDataAdvisoryAsync();
     }
 
     private async Task RefreshPersonalDataAdvisoryAsync()
@@ -506,6 +530,7 @@
         Secrets.Pin2 = fresh.Pin2;
         Secrets.Puk = fresh.Puk;
         Secrets.Puk2 = fresh.Puk2;
+        _openingSecrets = CurrentSecrets;
         _freshResetCustomerType = customerType;
         _versionConflict = _pendingRawRetry = _retryRequiresReopen = _contractReadFailed = false;
         _loading = false;
@@ -525,7 +550,7 @@
         {
             PhoneNumber = PhoneNumber?.Trim() ?? string.Empty,
             ContractId = ContractId,
-            ActivatedAtUtc = localActivation,
+            ActivatedAtUtc = ActivatedTime is null ? default : localActivation,
             Secrets = new EquipmentSimSecrets { Pin = Secrets.Pin, Pin2 = Secrets.Pin2, Puk = Secrets.Puk, Puk2 = Secrets.Puk2 },
         };
         var draft = new EquipmentSimDialogResult(
@@ -534,8 +559,16 @@
             Mode = HasExisting ? EquipmentSimWriteMode.Edit : EquipmentSimWriteMode.Add,
             OriginalVersion = OriginalVersion,
         };
-        return ApplyAsync(draft, () => ActivatedDate is null || ActivatedTime is null
-            ? "Укажите дату и время активации."
-            : candidate.Validate());
+        var errors = candidate.ValidateAll();
+        var validation = errors.Count == 0 ? null : string.Join(" ", errors);
+        if (validation is null && HasExisting && EditorContext is not null &&
+            !_saving && !_saveBlocked && !CancelPending && IsEditorCurrent() &&
+            Original is { } original && _openingActivation == (ActivatedDate?.Date, ActivatedTime) &&
+            _openingSecrets == CurrentSecrets &&
+            string.Equals(original.PhoneNumber, candidate.PhoneNumber, StringComparison.Ordinal) &&
+            original.ContractId == ContractId && original.PersonalDataPersonId == PersonalDataPersonId)
+            return CancelScopedAsync();
+
+        return ApplyAsync(draft, () => validation);
     }
 }
