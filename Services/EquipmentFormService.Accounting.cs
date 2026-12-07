@@ -22,7 +22,7 @@ public partial class EquipmentFormService
                 if (accounting.EquipmentId != equipmentId || accounting.Id != accountingId || accounting.OwnerId != ownerId)
                     throw new EquipmentAccountingWriteRejectedException("Контекст бухгалтерского учёта изменился.");
                 return await accounting.SaveEnlistedAsync(_db, connection, transaction, token);
-            }, ct, ownerId, ownerId is not > 0 ? "Выберите владельца бухгалтерского учёта." : accounting.Validate());
+            }, ct, ownerId, accounting.Validate());
     }
 
     /// <summary>Удаляет только проверенную последнюю бухгалтерскую запись.</summary>

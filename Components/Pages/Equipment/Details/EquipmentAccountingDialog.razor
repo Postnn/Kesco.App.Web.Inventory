@@ -20,7 +20,12 @@
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <MudAlert Severity="Severity.Error">
+                    @foreach (var line in _error.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.OwnerId != baseline.OwnerId)" WatchLookupRaw="true">
@@ -36,11 +41,11 @@
             <div class="equipment-ins-row">
                 <ClayField Options="_typeFieldOptions">
                 <ClayFieldChange Changed="@(baseline is not null && Value.IsMaterial != baseline.IsMaterial)">
-                    <ClayCheckbox State="Value.IsMaterial" StateChanged="OnMaterialChanged" Label="Материал (иначе — основное средство)" />
+                    <ClayRadioGroup TValue="bool?" Items="AccountingTypes" Value="AccountingType" ValueChanged="OnMaterialChanged" />
                 </ClayFieldChange>
                 </ClayField>
             </div>
-            @if (!Value.IsMaterial)
+            @if (AccountingType == false)
             {
                 <div class="equipment-ins-row">
                     <ClayFieldChange Changed="@(baseline is not null && Value.TenantId != baseline.TenantId)" WatchLookupRaw="true">
@@ -101,7 +106,7 @@
     </DialogContent>
     <DialogActions>
         <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked)" />
+        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _checkingDocument || CancelPending || _saveBlocked || RawRestoreBlocked)" />
     </DialogActions>
 </MudDialog>
 
@@ -117,37 +122,102 @@
     private readonly ClayFieldOptions _typeFieldOptions = new() { Label = "Тип", Placement = ClayLabelPlacement.Left };
     private readonly ClayFieldOptions _receiptFieldOptions = new() { Label = "Поступление", Placement = ClayLabelPlacement.Left, Required = true };
     private readonly ClayFieldOptions _writeOffFieldOptions = new() { Label = "Списание", Placement = ClayLabelPlacement.Left };
-    private bool _ready;
+    private static readonly ClayRadioOption<bool?>[] AccountingTypes = [new(false, "Основное средство"), new(true, "Материал")];
+    private bool _initialized;
+    private bool _checkingDocument;
+    private int? _documentOwnerId;
 
     /// <summary>Редактируемая запись.</summary>
     [Parameter] public EquipmentAccounting Value { get; set; } = new();
+
+    /// <summary>Выбранный признак материала. Для новой записи до выбора отсутствует.</summary>
+    [Parameter] public bool? AccountingType { get; set; }
 
     private AccountingDocumentSelectDataSource ReceiptSource => Services.GetRequiredKeyedService<AccountingDocumentSelectDataSource>("accountingReceipt");
     private AccountingDocumentSelectDataSource WriteOffSource => Services.GetRequiredKeyedService<AccountingDocumentSelectDataSource>("accountingWriteOff");
 
     /// <inheritdoc />
-    protected override void OnParametersSet() => ReceiptSource.PersonId = WriteOffSource.PersonId = Value.OwnerId;
+    protected override void OnParametersSet()
+    {
+        if (!_initialized)
+        {
+            _initialized = true;
+            _documentOwnerId = Value.OwnerId;
+            if (Value.Id > 0)
+                AccountingType ??= Value.IsMaterial;
+        }
+        ReceiptSource.PersonId = WriteOffSource.PersonId = Value.OwnerId;
+    }
 
     /// <inheritdoc />
-    protected override void OnDraftStateRestored() => OnParametersSet();
-
-    /// <inheritdoc />
-    protected override void OnAfterRender(bool firstRender) => _ready |= firstRender;
+    protected override void OnDraftStateRestored()
+    {
+        if (Value.Id > 0 || Value.IsMaterial)
+            AccountingType = Value.IsMaterial;
+        _documentOwnerId = Value.OwnerId;
+        OnParametersSet();
+    }
 
     private void OnOwnerChanged(PersonLookup? owner)
     {
         ReceiptSource.PersonId = WriteOffSource.PersonId = Value.OwnerId;
-        if (!_ready)
+        if (_documentOwnerId == Value.OwnerId)
             return;
+        _documentOwnerId = Value.OwnerId;
         Value.ReceiptDocumentId = null;
         Value.WriteOffDocumentId = null;
     }
 
     private void OnMaterialChanged(bool? value)
     {
+        AccountingType = value;
+        if (value is null)
+            return;
         Value.IsMaterial = value == true;
         Value.ApplyMaterialRules();
     }
 
-    private Task Apply() => ApplyAsync(Value, Value.Validate);
+    private async Task Apply()
+    {
+        if (_saving || _checkingDocument || _saveBlocked || RawRestoreBlocked || CancelPending || !IsEditorCurrent())
+            return;
+        var value = Value;
+        var owner = value.OwnerId;
+        var writeOffId = value.WriteOffDocumentId;
+        string? documentError = null;
+        if (writeOffId is not null)
+        {
+            _checkingDocument = true;
+            try
+            {
+                if (!await WriteOffSource.IsAvailableForSaveAsync(writeOffId.Value))
+                    documentError = EquipmentAccounting.WriteOffUnavailableMessage;
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                documentError = "Не удалось проверить доступность документа списания. Повторите попытку.";
+            }
+            finally { _checkingDocument = false; }
+        }
+        if (!IsEditorCurrent() || !ReferenceEquals(value, Value) || owner != Value.OwnerId || writeOffId != Value.WriteOffDocumentId)
+            return;
+        var errors = Value.ValidateAll(AccountingType is not null).ToList();
+        if (documentError is not null)
+            errors.Add(documentError);
+        if (errors.Count == 0 && Value.Id > 0 && EditorContext is not null &&
+            OpeningFieldValue<EquipmentAccounting>(nameof(Value)) is { } original && SameEditableFields(original, Value))
+        {
+            await CancelScopedAsync();
+            return;
+        }
+        await ApplyAsync(Value, () => errors.Count == 0 ? null
+            : string.Join("\n", errors.Append("Запись не может быть сохранена.")));
+    }
+
+    private static bool SameEditableFields(EquipmentAccounting original, EquipmentAccounting current) =>
+        original.Id == current.Id && original.EquipmentId == current.EquipmentId && original.ChangedAt == current.ChangedAt &&
+        original.OwnerId == current.OwnerId && original.IsMaterial == current.IsMaterial && original.TenantId == current.TenantId &&
+        original.InventoryNumber == current.InventoryNumber && original.DateFrom?.Date == current.DateFrom?.Date &&
+        original.DateTo?.Date == current.DateTo?.Date && original.ReceiptDocumentId == current.ReceiptDocumentId &&
+        original.WriteOffDocumentId == current.WriteOffDocumentId && original.Notes == current.Notes;
 }

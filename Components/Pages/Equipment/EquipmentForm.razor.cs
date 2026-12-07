@@ -2318,7 +2318,11 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         {
             var fresh = await Service.ReadAccountingEditorResetAsync(equipmentId, existing?.Id ?? 0,
                 employeeId, openingOwnerId, openingDate, token);
-            return fresh is null ? null : JsonSerializer.Serialize(new { Value = fresh });
+            return fresh is null ? null : JsonSerializer.Serialize(new
+            {
+                Value = fresh,
+                AccountingType = fresh.Id > 0 ? (bool?)fresh.IsMaterial : null,
+            });
         }
     }
 
