@@ -14,22 +14,26 @@
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
-            <ClayToolbarButton Options="OkButton" Disabled="@(ChangingIdentity || StorageBlocked || Busy || Loading || Draft is null || (Dirty && !CanCommit))" OnClick="SaveAsync" />
-            <ClayToolbarButton Options="ReloadButton" Disabled="@(!CanRefresh)" OnClick="RefreshAsync" />
-            <ClayToolbarButton Options="CancelButton" Disabled="@Busy" OnClick="CancelAsync" />
+            <ClayToolbarButton Options="OkButton" Disabled="@(_confirmingDelete || ChangingIdentity || StorageBlocked || Busy || Loading || Draft is null || (Dirty && !CanCommit))" OnClick="SaveAsync" />
+            <ClayToolbarButton Options="ReloadButton" Disabled="@(_confirmingDelete || !CanRefresh)" OnClick="RefreshAsync" />
+            <ClayToolbarButton Options="CancelButton" Disabled="@(Busy || _confirmingDelete)" OnClick="CancelAsync" />
             @if (CanDelete)
             {
-                <ClayToolbarButton Options="DeleteButton" Disabled="@(ChangingIdentity || !CanCommit)" OnClick="DeleteAsync" />
+                <ClayToolbarButton Options="DeleteButton" Disabled="@(_confirmingDelete || ChangingIdentity || !CanCommit)" OnClick="DeleteAsync" />
             }
         </ClayToolbar>
     </Toolbar>
     <ChildContent>
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Информация о FMTN</MudText>
-        @if (Message is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@Message</MudAlert> }
+        @if (Message is not null)
+        {
+            <MudAlert Severity="@(Message == _fmtnWriteError ? Severity.Error : Severity.Warning)" Class="mb-2">@Message</MudAlert>
+        }
         @if (Validation.Count > 0)
         {
             <MudAlert Severity="Severity.Error" Class="mb-2">
                 <ul>@foreach (var error in Validation) { <li>@error</li> }</ul>
+                <div>Запись не может быть сохранена.</div>
             </MudAlert>
         }
         @if (Draft is { } draft)
