@@ -104,6 +104,43 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
     private (int Id, int InitialType) _loadedKey = (-1, 0);
     private EquipmentModelWriteBaseline? _writeBaseline;
     private string? _validationMessage;
+    private const string DuplicateMessage = "Уже существует модель оборудования с указанными наименованием и PN";
+    private (EquipmentModel Model, string Name, string? PartNumber, string Message)? _duplicateNotice;
+    private int _duplicateProbeVersion;
+    private ElementReference _partNumberRow;
+
+    private string? DuplicateNotice => _duplicateNotice is { } notice && _model == notice.Model &&
+        _model.Name == notice.Name && _model.PartNumber == notice.PartNumber ? notice.Message : null;
+
+    private async Task ChangeDuplicateFieldAsync(string? value, bool partNumber)
+    {
+        if (_model is not { } model || !_canEdit)
+            return;
+        if (partNumber) model.PartNumber = value ?? string.Empty;
+        else model.Name = value ?? string.Empty;
+        _duplicateNotice = null;
+        var request = new EquipmentModel { Id = model.Id, Name = model.Name, PartNumber = model.PartNumber };
+        var probe = ++_duplicateProbeVersion;
+        var version = _loadVersion;
+        var token = _pageCts.Token;
+        bool Current() => IsCurrentSave(model, version) && probe == _duplicateProbeVersion &&
+            model.Name == request.Name && model.PartNumber == request.PartNumber;
+        if (_saving || string.IsNullOrWhiteSpace(request.Name))
+            return;
+        try
+        {
+            await Task.Delay(200, token);
+            if (!Current()) return;
+            if (await EquipmentModel.HasDuplicateAsync(Db, request, token) && Current())
+                _duplicateNotice = (model, request.Name, request.PartNumber, DuplicateMessage);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested || !Current()) { }
+        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
+        {
+            if (Current())
+                _duplicateNotice = (model, request.Name, request.PartNumber, "Не удалось проверить совпадение модели и PN.");
+        }
+    }
 
     /// <summary>Идентификатор редактируемой модели.</summary>
     [SupplyParameterFromQuery(Name = "id")]
@@ -180,6 +217,7 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
         _writeBaseline = null;
         CurrentUser = null;
         _validationMessage = null;
+        _duplicateNotice = null;
         _model = null;
         _selectedType = null;
         _equipmentTypeId = null;
@@ -375,17 +413,34 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
             if (_form is not null)
             {
                 await _form.ValidateAsync();
-                if (!IsCurrentSave(model, version) || !_form.IsValid) return;
+                if (!IsCurrentSave(model, version)) return;
             }
-            if (model.Validate() is { } validation)
+            var validation = model.ValidateAll();
+            if (validation.Count > 0)
             {
-                _validationMessage = validation;
+                _validationMessage = string.Join("\n", validation.Append("Запись не может быть сохранена."));
                 return;
             }
-            if (await EquipmentModel.HasDuplicateAsync(Db, model, _pageCts.Token))
+            if (_form?.IsValid == false)
             {
-                if (IsCurrentSave(model, version))
-                    _validationMessage = "Модель с таким наименованием и PN уже существует.";
+                _validationMessage = "Запись не может быть сохранена. Проверьте формат введённых данных.";
+                return;
+            }
+            var duplicateName = model.Name;
+            var duplicatePartNumber = model.PartNumber;
+            var duplicate = await EquipmentModel.HasDuplicateAsync(Db, model, _pageCts.Token);
+            if (!IsCurrentSave(model, version)) return;
+            if (model.Name != duplicateName || model.PartNumber != duplicatePartNumber)
+            {
+                _validationMessage = "Имя модели или PN изменились во время проверки. Повторите сохранение.";
+                return;
+            }
+            if (duplicate)
+            {
+                _duplicateNotice = (model, duplicateName, duplicatePartNumber, DuplicateMessage);
+                try { await JS.InvokeVoidAsync("clayModelEquipmentForm.focusPartNumber", _pageCts.Token, _partNumberRow); }
+                catch (Microsoft.JSInterop.JSException) { }
+                catch (Microsoft.JSInterop.JSDisconnectedException) { }
                 return;
             }
             if (!IsCurrentSave(model, version)) return;
@@ -400,8 +455,9 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
                     var writtenOff = usage.WrittenOff > 0 ? $", из них списано {usage.WrittenOff}" : string.Empty;
                     var confirmed = await ConfirmAsync(
                         "Внимание!",
-                        $"С этой моделью связано {usage.Total} единиц оборудования{writtenOff}. " +
-                        "Изменение типа изменит характеристики этого оборудования. Продолжить?");
+                        $"В базе данных сохранено {usage.Total} единиц оборудования данной модели{writtenOff}. " +
+                        "Изменяя тип оборудования Вы изменяете характеристики этого оборудования! " +
+                        "Вы уверены, что хотите изменить тип оборудования?");
                     if (!IsCurrentSave(model, version) || !confirmed) return;
                     confirmedTypeId = requestedTypeId;
                 }
