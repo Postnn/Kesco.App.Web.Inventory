@@ -127,6 +127,8 @@ public partial class Tel : IDisposable, IAsyncDisposable
     private string? _warningMessage;
     private string? _informationMessage;
     private string? _loadError;
+    private string? _loadErrorDetails;
+    private (string Message, string Details)? _inlineSqlValidation;
     private string _parallelQuickNumber = string.Empty;
 
     /// <summary>Идентификатор редактируемого номера.</summary>
@@ -245,11 +247,13 @@ public partial class Tel : IDisposable, IAsyncDisposable
         _notFound = false;
         CurrentUser = null;
         _loadError = null;
+        _loadErrorDetails = null;
         _deleted = false;
         ErrorService.Clear();
         if (!preservePending)
         {
             _validationMessage = null;
+            _inlineSqlValidation = null;
             _warningMessage = _informationMessage = null;
             _pendingOperations = [];
         }
@@ -280,8 +284,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
             if ((id > 0 || copyId > 0) && data is null && draft is null)
             {
                 _model = null;
-                if (ErrorService.HasError) _loadError = "Не удалось загрузить телефонный номер. Проверьте соединение и повторите попытку.";
-                else _notFound = true;
+                _notFound = true;
                 return;
             }
             var canEdit = actor?.HasRole(Clayzor.Lib.Entities.Роли.Специалист_по_инвентаризации_оборудования) == true;
@@ -322,6 +325,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
             if (!IsLoadCurrent()) return;
             _model = null;
             _loadError = "Не удалось загрузить телефонный номер. Проверьте соединение и повторите попытку.";
+            _loadErrorDetails = ErrorService.PresentInline(ex);
         }
         finally
         {
@@ -828,6 +832,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         _relations.ParallelCalls.Add(call);
         _parallelQuickNumber = string.Empty;
         _validationMessage = null;
+        _inlineSqlValidation = null;
         UpdateDependentState();
     }
 
@@ -907,6 +912,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var dispatched = false;
         _saving = true;
         _validationMessage = null;
+        _inlineSqlValidation = null;
         _warningMessage = _informationMessage = null;
         StateHasChanged();
         await Task.Delay(100);
@@ -1007,8 +1013,15 @@ public partial class Tel : IDisposable, IAsyncDisposable
         {
             await ReportTelWriteExceptionAsync((dispatched && ex is not TelSqlRejectedException));
             if (IsCurrent(version) && _telProgress is null)
-                _validationMessage = ex is Microsoft.Data.SqlClient.SqlException
-                    ? "Не удалось подготовить запись телефонного номера." : ex.Message;
+            {
+                if (ex is Microsoft.Data.SqlClient.SqlException sql)
+                {
+                    _validationMessage = "Не удалось подготовить запись телефонного номера.";
+                    _inlineSqlValidation = (_validationMessage, ErrorService.PresentInline(sql));
+                }
+                else
+                    _validationMessage = ex.Message;
+            }
         }
         finally
         {
@@ -1150,6 +1163,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var dispatched = false;
         _saving = true;
         _validationMessage = null;
+        _inlineSqlValidation = null;
         _warningMessage = _informationMessage = null;
         try
         {
@@ -1193,8 +1207,15 @@ public partial class Tel : IDisposable, IAsyncDisposable
         {
             await ReportTelWriteExceptionAsync((dispatched && ex is not TelSqlRejectedException));
             if (IsCurrent(version) && _telProgress is null)
-                _validationMessage = ex is Microsoft.Data.SqlClient.SqlException
-                    ? "Не удалось подготовить удаление номера." : ex.Message;
+            {
+                if (ex is Microsoft.Data.SqlClient.SqlException sql)
+                {
+                    _validationMessage = "Не удалось подготовить удаление номера.";
+                    _inlineSqlValidation = (_validationMessage, ErrorService.PresentInline(sql));
+                }
+                else
+                    _validationMessage = ex.Message;
+            }
         }
         finally
         {
