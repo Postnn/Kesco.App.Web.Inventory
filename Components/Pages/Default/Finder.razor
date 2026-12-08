@@ -7,16 +7,19 @@
 <div class="inventory-list-page phone-finder">
     @if (ReturnMode is not null)
     {
-        <ClayToolbar><ClayToolbarButton Options="CancelOptions" OnClick="CloseAsync" /></ClayToolbar>
+        <ClayToolbar><ClayToolbarButton Options="CancelOptions" Disabled="@(!CanClose)" OnClick="CloseAsync" /></ClayToolbar>
     }
     @if (ReturnMessage is not null) { <MudAlert Severity="Severity.Info" Class="mb-2">@ReturnMessage</MudAlert> }
     @if (Error is not null)
     {
-        <MudAlert Severity="Severity.Warning" Class="mb-2">
+        <MudAlert Severity="@ErrorSeverity" Class="mb-2">
             @Error
+            @if (ShowingPreviousRows) { <span> Показан предыдущий список. Выбор недоступен до успешной загрузки.</span> }
             @if (CanRetry) { <ClayToolbarButton Options="RetryOptions" OnClick="RetryAsync" /> }
         </MudAlert>
     }
+    @if (HasReadResult || Loading)
+    {
     <ClayGrid @key="Options" TEntity="FinderEquipmentRow" Options="Options" Items="Rows" Loading="Loading" TotalCount="Total"
               PageNumber="Page" OnQueryChanged="ReadAsync" DistinctValuesLoader="ReadValuesAsync">
         <ColumnDefs>
@@ -39,7 +42,8 @@
             <ClayColumn TEntity="FinderEquipmentRow" ColumnId="5" TextSelector="@(row => row.ConnectionEquipmentId?.ToString())" />
         </Columns>
         <RowActions Context="row">
-            <ClayToolbarButton Options="ChooseOptions" Disabled="@(!CanChoose)" OnClick="@(() => ChooseAsync(row))" />
+            <ClayToolbarButton Options="ChooseOptions" Disabled="@(!CanChooseRow(row))" OnClick="@(() => ChooseAsync(row))" />
         </RowActions>
     </ClayGrid>
+    }
 </div>
