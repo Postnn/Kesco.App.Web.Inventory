@@ -351,6 +351,7 @@ public partial class PhoneCodeEntityForm
                 try { item = await source.GetByIdAsync(id, token); }
                 catch (Exception) when (!token.IsCancellationRequested)
                 {
+                    if (!Current() || token.IsCancellationRequested) return;
                     Message = "Не удалось проверить выбранную территорию. Повторите выбор в окне поиска.";
                     StateHasChanged();
                     decision = ClaySelectReturnDecision.Rejected;

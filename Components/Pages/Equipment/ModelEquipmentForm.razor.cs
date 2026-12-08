@@ -613,16 +613,44 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
         return result is not null && !result.Canceled;
     }
 
-    private Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceSearchAsync(ClaySelectAdvancedSearchContext context)
-    {
-        var url = AppendQuery(GetConfiguredUrl("URI_resource_search"), $"search={Uri.EscapeDataString(context.SearchText)}");
-        return AdvancedSearchService.OpenAsync<ResourceLookup, int?>(url, _pageCts.Token);
-    }
+    private Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceSearchAsync(ClaySelectAdvancedSearchContext context) =>
+        OpenResourceChoiceAsync("URI_resource_search", context);
 
-    private Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceCreateAsync(ClaySelectAdvancedSearchContext context)
+    private Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceCreateAsync(ClaySelectAdvancedSearchContext context) =>
+        OpenResourceChoiceAsync("URI_resource_form", context);
+
+    private async Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceChoiceAsync(
+        string key, ClaySelectAdvancedSearchContext context)
     {
-        var url = AppendQuery(GetConfiguredUrl("URI_resource_form"), $"search={Uri.EscapeDataString(context.SearchText)}");
-        return AdvancedSearchService.OpenAsync<ResourceLookup, int?>(url, _pageCts.Token);
+        if (_model is not { } model || CurrentUser is not { } actor || !ModelFocusReady) return null;
+        var version = _loadVersion;
+        var priorId = model.ResourceId;
+        var token = _pageCts.Token;
+        bool Current() => !token.IsCancellationRequested && IsCurrentSave(model, version) && ModelFocusReady &&
+            CurrentUser?.Id == actor.Id && model.ResourceId == priorId;
+
+        try
+        {
+            var url = AppendQuery(GetConfiguredUrl(key), $"search={Uri.EscapeDataString(context.SearchText)}");
+            var result = await AdvancedSearchService.OpenAsync<ResourceLookup, int?>(url, token);
+            if (result is null || !Current()) return null;
+            var id = result.ContainsItem ? result.Item?.Id : result.Value;
+            var item = id is > 0 ? await ResourceSource.GetByIdAsync(id, token) : null;
+            if (!Current()) return null;
+            if (item is null || item.Id != id)
+            {
+                _validationMessage = "Выбранный ресурс больше недоступен. Повторите выбор.";
+                return null;
+            }
+            return ClaySelectExternalResult<ResourceLookup, int?>.FromItem(item);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or ArgumentException or
+            Microsoft.Data.SqlClient.SqlException or TimeoutException)
+        {
+            if (Current()) _validationMessage = "Не удалось завершить выбор ресурса. Повторите попытку.";
+            return null;
+        }
     }
 
     private async Task OpenResourceViewAsync(ResourceLookup resource) =>

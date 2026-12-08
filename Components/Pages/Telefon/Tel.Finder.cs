@@ -16,6 +16,8 @@ public partial class Tel
     {
         if (!_canEdit || !_availability.Equipment.IsEditable || _saving || _model is null) return null;
         var model = _model;
+        var version = _operationVersion;
+        var actorId = CurrentUser?.Id;
         var snapshot = EquipmentFinderContext();
         var excluded = _relations.Equipment.Select(item => item.EquipmentId).Distinct().Order().ToArray();
         var address = PhoneFinderRoutes.Build(Configuration["URI_equipment_finder"] ?? "Default/Finder", new Dictionary<string, string?>
@@ -25,7 +27,7 @@ public partial class Tel
             ["telid"] = PhoneFinderRoutes.Id(snapshot.PhoneId),
         }, excluded, search.SearchText ?? "");
         var ct = _pageCts.Token;
-        bool Current() => !ct.IsCancellationRequested && !_disposed && !_saving && _canEdit &&
+        bool Current() => !ct.IsCancellationRequested && IsCurrent(version) && CurrentUser?.Id == actorId && !_saving && _canEdit &&
             _availability.Equipment.IsEditable && ReferenceEquals(model, _model) && snapshot == EquipmentFinderContext() &&
             excluded.SequenceEqual(_relations.Equipment.Select(item => item.EquipmentId).Distinct().Order());
         try
@@ -46,9 +48,14 @@ public partial class Tel
                         catch (Exception error) when (error is Microsoft.Data.SqlClient.SqlException or TimeoutException)
                         {
                             if (!Current() || token.IsCancellationRequested) return ClaySelectReturnDecision.Stale;
-                            _warningMessage = "Не удалось проверить оборудование. Повторите выбор в окне поиска.";
-                            StateHasChanged();
-                            return ClaySelectReturnDecision.Rejected;
+                            await InvokeAsync(() =>
+                            {
+                                if (!Current() || token.IsCancellationRequested) return;
+                                _warningMessage = "Не удалось проверить оборудование. Повторите выбор в окне поиска.";
+                                StateHasChanged();
+                            });
+                            return Current() && !token.IsCancellationRequested
+                                ? ClaySelectReturnDecision.Rejected : ClaySelectReturnDecision.Stale;
                         }
 
                         var decision = ClaySelectReturnDecision.Stale;
@@ -77,7 +84,7 @@ public partial class Tel
         catch (Exception error) when (error is JSException or System.Text.Json.JsonException or ArgumentException or
             InvalidOperationException or Microsoft.Data.SqlClient.SqlException)
         {
-            if (!_disposed) _warningMessage = "Не удалось завершить расширенный выбор оборудования.";
+            if (Current()) _warningMessage = "Не удалось завершить расширенный выбор оборудования.";
         }
         return null;
     }
