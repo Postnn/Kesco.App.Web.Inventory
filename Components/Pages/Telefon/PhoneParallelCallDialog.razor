@@ -4,15 +4,18 @@
 @using Kesco.App.Web.Inventory.Services
 @using Kesco.App.Web.Inventory.Components.Layout
 
+@inject IDialogService Dialogs
+
 <MudDialog>
-    <TitleContent>@(IsEdit ? "Параллельный вызов" : "Новый параллельный вызов")</TitleContent>
+    <TitleContent>@(IsEdit ? "Редактировать телефонный номер параллельного вызова" : "Новый параллельный вызов")</TitleContent>
     <DialogContent>
         @if (PresenceTarget is { } target)
         {
             <ClayPresencePanel Target="target" />
         }
+        <MudText>Установите параметры параллельного вызова для телефонного номера</MudText>
         @{ var baseline = Baseline; }
-        <div @key="TelDraft?.InputVersion" class="equipment-ins-fields @TelDraft?.RootClass" data-draft-scope="@TelDraft?.Scope" inert="@(TelDraft?.Busy == true)">
+        <div @key="TelDraft?.InputVersion" class="equipment-ins-fields @TelDraft?.RootClass" data-draft-scope="@TelDraft?.Scope" inert="@(TelDraft?.Busy == true || _confirmingDelete)">
             <div class="equipment-ins-row">
                 <span class="equipment-ins-label">Номер:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.CallNumber != baseline.CallNumber)" RawBaseline="@(baseline is not null ? baseline.CallNumber ?? string.Empty : null)">
@@ -20,13 +23,13 @@
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Задержка перед вызовом:</span>
+                <span class="equipment-ins-label">Задержка перед вызовом (сек.):</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.DelayBeforeCall != baseline.DelayBeforeCall)" RawBaseline="@(baseline is not null ? baseline.DelayBeforeCall.ToString(System.Globalization.CultureInfo.CurrentCulture) : null)">
                     <ClayNumber Value="@((decimal?)Value.DelayBeforeCall)" ValueChanged="OnDelayBeforeChanged" Options="_delayBeforeOptions" />
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
-                <span class="equipment-ins-label">Задержка быстрого ответа:</span>
+                <span class="equipment-ins-label">Задержка автоматического ответа (сек.):</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.DelayTooQuickResponse != baseline.DelayTooQuickResponse)" RawBaseline="@(baseline is not null ? baseline.DelayTooQuickResponse.ToString(System.Globalization.CultureInfo.CurrentCulture) : null)">
                     <ClayNumber Value="@((decimal?)Value.DelayTooQuickResponse)" ValueChanged="OnDelayQuickChanged" Options="_delayQuickOptions" />
                 </ClayFieldChange>
@@ -45,8 +48,12 @@
         }
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButton" OnClick="Cancel" Disabled="@(TelDraft?.Busy == true)" />
-        <ClayToolbarButton Options="_okButton" OnClick="Apply" Disabled="@(TelDraft?.CanApply == false)" />
+        @if (IsEdit && DeleteCall is not null)
+        {
+            <ClayToolbarButton Options="_deleteButton" OnClick="DeleteAsync" Disabled="@(_confirmingDelete || TelDraft?.CanApply == false)" />
+        }
+        <ClayToolbarButton Options="_cancelButton" OnClick="Cancel" Disabled="@(_confirmingDelete || TelDraft?.Busy == true)" />
+        <ClayToolbarButton Options="_okButton" OnClick="Apply" Disabled="@(_confirmingDelete || TelDraft?.CanApply == false)" />
         <ClayFormActions Form="InventoryFormHelp.Tel" />
     </DialogActions>
 </MudDialog>
@@ -57,6 +64,9 @@
     private readonly ClayNumberOptions _delayQuickOptions = new() { DraftKey = "parallel.delay-quick", Min = 0, Max = 255, Precision = 0, HideSpinButtons = true };
     private readonly ClayToolbarButtonOptions _cancelButton = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButton = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
+    private readonly ClayToolbarButtonOptions _deleteButton = new() { Text = "Удалить", Color = Color.Error };
+    private bool _confirmingDelete;
+    private string _openingNumber = string.Empty;
     private string? _errorMessage;
     private PhoneParallelCall? Baseline => TelDraft?.Original;
 
@@ -79,6 +89,32 @@
 
     /// <summary>Подтверждённая цель присутствия родительского телефонного номера.</summary>
     [Parameter] public ClayPresenceTarget? PresenceTarget { get; set; }
+
+    /// <summary>Удаляет исходную строку в родительской форме и закрывает только область этого редактора.</summary>
+    [Parameter] public Func<PhoneParallelCall, Task<bool>>? DeleteCall { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => _openingNumber = Baseline?.CallNumber ?? Value.CallNumber;
+
+    private async Task DeleteAsync()
+    {
+        if (!IsEdit || DeleteCall is not { } delete || _confirmingDelete || TelDraft?.CanApply == false) return;
+        _confirmingDelete = true;
+        try
+        {
+            var parameters = new DialogParameters<ConfirmDialog>
+            {
+                { d => d.Title, "Удалить телефонный номер параллельного вызова" },
+                { d => d.Message, $"Вы уверены, что хотите удалить телефонный номер '{_openingNumber}'?" },
+                { d => d.CancelText, "Нет" },
+            };
+            var confirmation = await Dialogs.ShowExAsync<ConfirmDialog>("Удаление номера", parameters,
+                new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseOnEscapeKey = true });
+            if (await confirmation.Result is { Canceled: false, Data: true } && await delete(Value.Clone()))
+                Dialog.Close(DialogResult.Ok(true));
+        }
+        finally { _confirmingDelete = false; }
+    }
 
     /// <inheritdoc />
     protected override void OnParametersSet()
@@ -117,9 +153,11 @@
 
     private async Task Apply()
     {
-        var errors = PhoneFormValidator.ValidateParallelCall(Value, CurrentNumber, OtherNumbers);
-        _errorMessage = string.Join(" ", errors);
+        if (_confirmingDelete) return;
         var value = Value.Clone();
+        value.CallNumber = value.CallNumber.Trim();
+        var errors = PhoneFormValidator.ValidateParallelCall(value, CurrentNumber, OtherNumbers);
+        _errorMessage = string.Join(" ", errors);
         if (errors.Count == 0 && (TelDraft is null || await TelDraft.ApplyAsync(value)))
             Dialog.Close(DialogResult.Ok(value));
     }
