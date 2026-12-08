@@ -128,7 +128,7 @@
                     { item => item.ConfirmText, "Да, полностью удалено" },
                     { item => item.CancelText, "Нет, не удалено" },
                 };
-                var confirmation = await ConfirmationDialogs.ShowAsync<ConfirmDialog>("Сообщение", parameters);
+                var confirmation = await ConfirmationDialogs.ShowExAsync<ConfirmDialog>("Сообщение", parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
                 if (await confirmation.Result is not { Canceled: false } || !IsEditorCurrent())
                     return;
                 if (before != EquipmentEditorStateStore.Capture(this))

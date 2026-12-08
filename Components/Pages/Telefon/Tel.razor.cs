@@ -196,7 +196,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private static string DeleteConfirmation(bool hasPendingSync)
     {
-        const string question = "Удалить номер, состав его PBX-группы, связи с оборудованием и параллельные вызовы?";
+        const string question = "Вы уверены, что хотите удалить телефонный номер?\nБудут удалены состав его PBX-группы, связи с оборудованием и параллельные вызовы.";
         return hasPendingSync ? $"{question} {PendingSyncWarning}" : question;
     }
     private PhoneDirectorySelectDataSource GroupSource => Services.GetRequiredKeyedService<PhoneDirectorySelectDataSource>("phoneGroup");
@@ -358,7 +358,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
     {
         if (_model is not { } model) return;
         var version = _operationVersion;
-        var accepted = await ConfirmAsync("Изменение номера", "При изменении телефонного номера список номеров параллельных вызовов будет очищен. Продолжить?");
+        var accepted = await ConfirmAsync("Сообщение", "При изменении телефонного номера список номеров параллельных вызовов будет очищен. Продолжить?");
         if (!IsCurrent(version) || !ReferenceEquals(_model, model)) return;
         if (!accepted)
         {
@@ -384,7 +384,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var previousType = _selectedType;
         var previousId = _selectedType?.Id;
         var accepted = _relations.Equipment.Count == 0 ||
-            await ConfirmAsync("Изменение типа", "У телефонного номера есть оборудование. При изменении типа телефонного номера список оборудования будет очищен. Продолжить?");
+            await ConfirmAsync("Сообщение", "У телефонного номера есть оборудование. При изменении типа телефонного номера список оборудования будет очищен. Продолжить?");
         if (!IsCurrent(version) || !ReferenceEquals(_model, model)) return;
         if (!accepted)
         {
@@ -414,7 +414,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var previousStation = _selectedStation;
         var previousId = _selectedStation?.Id;
         var accepted = _relations.GroupMembers.Count == 0 ||
-            await ConfirmAsync("Изменение станции", "В PBX группе есть номера. При изменении телефонной станции PBX группа будет очищена. Продолжить?");
+            await ConfirmAsync("Сообщение", "В PBX группе есть номера. При изменении телефонной станции PBX группа будет очищена. Продолжить?");
         if (!IsCurrent(version) || !ReferenceEquals(_model, model)) return;
         if (!accepted)
         {
@@ -1137,7 +1137,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
     private async Task DeleteAsync()
     {
         if (_model?.Id is not > 0 || !_canEdit || _saving || _versionConflict || TelWriteBlocked || HasPendingSync ||
-            !await ConfirmAsync("Удаление номера", DeleteConfirmation(HasPendingSync))) return;
+            !await ConfirmAsync("Предупреждение", DeleteConfirmation(HasPendingSync))) return;
         await DeleteConfirmedAsync();
     }
 
@@ -1330,6 +1330,8 @@ public partial class Tel : IDisposable, IAsyncDisposable
     private async Task<bool> ConfirmAsync(string title, string message)
     {
         var version = _operationVersion;
+        var model = _model;
+        var employeeId = CurrentUser?.Id;
         var parameters = new DialogParameters<ConfirmDialog>
         {
             { dialog => dialog.Title, title }, { dialog => dialog.Message, message },
@@ -1338,7 +1340,8 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var dialog = await DialogService.ShowExAsync<ConfirmDialog>(title, parameters,
             new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, BackdropClick = false });
         var result = await dialog.Result;
-        return result is not null && !result.Canceled && IsCurrent(version);
+        return result is not null && !result.Canceled && IsCurrent(version) &&
+            ReferenceEquals(model, _model) && employeeId == CurrentUser?.Id;
     }
 
     private async Task OpenFormAsync(string url, string formKey)

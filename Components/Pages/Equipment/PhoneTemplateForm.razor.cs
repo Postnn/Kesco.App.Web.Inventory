@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
 
@@ -176,10 +178,17 @@ public partial class PhoneTemplateForm : IDisposable, IAsyncDisposable
             }
             if (!string.IsNullOrWhiteSpace(baseline.PhoneTemplate) && string.IsNullOrWhiteSpace(submitted))
             {
-                var decision = await DialogService.ShowMessageBoxAsync("Сообщение",
-                    "Вы уверены, что хотите очистить шаблон телефона для данной модели?",
-                    yesText: "Да", noText: "Нет",
-                    options: new DialogOptions { CloseOnEscapeKey = true, CloseButton = true });
+                var dialog = await DialogService.ShowExAsync<ConfirmDialog>("Сообщение",
+                    new DialogParameters<ConfirmDialog>
+                    {
+                        { component => component.Title, "Сообщение" },
+                        { component => component.Message, "Вы уверены, что хотите очистить шаблон телефона для данной модели?" },
+                        { component => component.ConfirmText, "Да" },
+                        { component => component.CancelText, "Нет" },
+                        { component => component.DistinguishRejection, true },
+                    }, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseOnEscapeKey = true, CloseButton = true });
+                var result = await dialog.Result;
+                var decision = result is { Canceled: false, Data: bool answer } ? answer : (bool?)null;
                 if (!IsCurrentSave(model, version) || decision is null)
                     return;
                 var current = await ReadCurrentTemplateAsync(_pageCts.Token);

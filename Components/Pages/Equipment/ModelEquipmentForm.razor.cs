@@ -7,6 +7,8 @@ using Clayzor.Lib.Web.Controls.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
 
@@ -455,8 +457,8 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
                     var writtenOff = usage.WrittenOff > 0 ? $", из них списано {usage.WrittenOff}" : string.Empty;
                     var confirmed = await ConfirmAsync(
                         "Внимание!",
-                        $"В базе данных сохранено {usage.Total} единиц оборудования данной модели{writtenOff}. " +
-                        "Изменяя тип оборудования Вы изменяете характеристики этого оборудования! " +
+                        $"В базе данных сохранено {usage.Total} единиц оборудования данной модели{writtenOff}.\n" +
+                        "Изменяя тип оборудования Вы изменяете характеристики этого оборудования!\n" +
                         "Вы уверены, что хотите изменить тип оборудования?");
                     if (!IsCurrentSave(model, version) || !confirmed) return;
                     confirmedTypeId = requestedTypeId;
@@ -606,7 +608,7 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.ConfirmText, "Да" },
             { dialog => dialog.CancelText, "Нет" },
         };
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>(title, parameters);
+        var dialog = await DialogService.ShowExAsync<ConfirmDialog>(title, parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
         var result = await dialog.Result;
         return result is not null && !result.Canceled;
     }
