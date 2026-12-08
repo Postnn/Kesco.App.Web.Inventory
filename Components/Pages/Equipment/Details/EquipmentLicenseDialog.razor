@@ -14,7 +14,12 @@
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <MudAlert Severity="Severity.Error">
+                    @foreach (var line in _error.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.LicenseTypeId != baseline.LicenseTypeId)">
@@ -29,7 +34,7 @@
             </div>
             @if (!string.IsNullOrWhiteSpace(SelectedType?.Description))
             {
-                <MudAlert Severity="Severity.Info">@SelectedType.Description</MudAlert>
+                <MudText role="status">@SelectedType.Description</MudText>
             }
             @if (SelectedType?.Resale == 0)
             {
@@ -132,5 +137,23 @@
         UpdateRequiredFields();
     }
 
-    private Task Apply() => ApplyAsync(Value, () => Value.Validate(SelectedType));
+    private Task Apply()
+    {
+        if (_saving || _saveBlocked || RawRestoreBlocked || CancelPending || !IsEditorCurrent())
+            return Task.CompletedTask;
+        var errors = Value.ValidateAll(SelectedType);
+        if (errors.Count == 0 && Value.ExpectedExisting && EditorContext is not null &&
+            OpeningFieldValue<EquipmentLicense>(nameof(Value)) is { } original && SameEditableFields(original, Value))
+            return CancelScopedAsync();
+        return ApplyAsync(Value, () => errors.Count == 0 ? null
+            : string.Join("\n", errors.Append("Запись не может быть сохранена.")));
+    }
+
+    private static bool SameEditableFields(EquipmentLicense original, EquipmentLicense current) =>
+        original.EquipmentId == current.EquipmentId && original.ChangedAt == current.ChangedAt &&
+        original.ExpectedExisting == current.ExpectedExisting && original.LicenseTypeId == current.LicenseTypeId &&
+        original.LicenseeNumber == current.LicenseeNumber && original.VerificationUrl == current.VerificationUrl &&
+        original.ServerCount == current.ServerCount && original.ClientCount == current.ClientCount &&
+        original.DateFrom?.Date == current.DateFrom?.Date && original.DateTo?.Date == current.DateTo?.Date &&
+        original.Distribution == current.Distribution;
 }
