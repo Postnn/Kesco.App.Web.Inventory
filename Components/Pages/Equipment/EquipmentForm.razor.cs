@@ -1483,7 +1483,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         if (mode == EquipmentResponsibleDialogMode.Withdraw && value.EmployeeId is not null &&
             value.EmployeeId == value.Original?.SubjectId)
-            return EquipmentEditorSaveResult.Reject("Следующий ответственный должен отличаться от действующего.");
+            return EquipmentEditorSaveResult.Reject("Указанный сотрудник уже является ответственным за это оборудование!");
         var version = ++_locationVersion;
         var pageVersion = _operationVersion;
         var employeeId = CurrentUser?.Id;
