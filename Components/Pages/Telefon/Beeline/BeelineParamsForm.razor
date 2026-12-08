@@ -25,12 +25,17 @@
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Параметры договора Билайн</MudText>
         @if (Message is not null)
         {
-            <MudAlert Severity="Severity.Warning" Class="mb-2">@Message</MudAlert>
+            <MudAlert Severity="@MessageSeverity" Class="mb-2">
+                @if (Message == NoEquipment) { <strong>Сообщение</strong> }
+                <div>@Message</div>
+            </MudAlert>
         }
         @if (Validation.Count != 0)
         {
             <MudAlert Severity="Severity.Error" Class="mb-2">
+                <strong>Неверно заполнены поля</strong>
                 <ul>@foreach (var error in Validation) { <li>@error</li> }</ul>
+                <div>Запись не может быть сохранена.</div>
             </MudAlert>
         }
         @if (GetPresenceTarget() is { } presenceTarget)
@@ -74,10 +79,18 @@
                         <ClayDropDownList TItem="string" TValue="string" Options="_zoneOptions" Items="@ZoneChoices"
                                           Value="@draft.TimeZone" ValueChanged="ChangeZoneAsync"
                                           ValueSelector="@Identity" TextSelector="@Identity" />
+                        @if (Validation.FirstOrDefault(error => error.Contains("Time Zone", StringComparison.Ordinal)) is { } zoneError)
+                        {
+                            <span class="mud-error-text" data-beeline-field-error="zone">@zoneError</span>
+                        }
                     </ClayFieldChange>
                     <ClayFieldChange Changed="@(Editable && !_emailOptions.ReadOnly && !_emailOptions.Disabled && baseline is not null && draft.EmailManager != baseline.EmailManager)"
                                      RawBaseline="@(Editable && baseline is not null ? baseline.EmailManager ?? string.Empty : null)">
                         <ClayTextBox Options="_emailOptions" Value="@draft.EmailManager" ValueChanged="ChangeEmailAsync" />
+                        @if (Validation.FirstOrDefault(error => error.Contains("Email менеджера", StringComparison.Ordinal)) is { } emailError)
+                        {
+                            <span class="mud-error-text" data-beeline-field-error="email">@emailError</span>
+                        }
                     </ClayFieldChange>
                 </div>
             </ClayEditorFocusScope>
