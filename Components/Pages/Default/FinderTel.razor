@@ -18,6 +18,13 @@
             @if (CanRetry) { <ClayToolbarButton Options="RetryOptions" OnClick="RetryAsync" /> }
         </MudAlert>
     }
+    @if (_typeReadFailed)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-2">
+            Не удалось загрузить типы телефонных номеров. Вместо названий показаны коды.
+            <MudButton Disabled="@(_readingTypes || Loading || CurrentUser is null)" OnClick="RetryTypesAsync">Повторить загрузку типов</MudButton>
+        </MudAlert>
+    }
     @if (HasReadResult || Loading)
     {
     <ClayGrid @key="Options" TEntity="FinderTelRow" Options="Options" Items="Rows" Loading="Loading" TotalCount="Total"

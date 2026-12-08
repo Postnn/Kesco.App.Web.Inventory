@@ -14,8 +14,9 @@ public partial class EquipmentForm
 
     private async Task<ClaySelectExternalResult<PhoneNumberLookup, int?>?> OpenPhoneFinderAsync(ClaySelectAdvancedSearchContext search)
     {
-        if (!CanEditPhones || _saving || _model is null) return null;
-        var model = _model;
+        if (!CanEditPhones || _saving || _model is not { } model || CurrentUser is not { } actor) return null;
+        var opening = CaptureEditorOpening();
+        var phoneVersion = _phoneVersion;
         var snapshot = PhoneFinderContext();
         var excluded = _phones.Select(item => item.PhoneId).Distinct().Order().ToArray();
         var address = PhoneFinderRoutes.Build(Configuration["URI_tel_finder"] ?? "Default/FinderTel", new Dictionary<string, string?>
@@ -25,23 +26,83 @@ public partial class EquipmentForm
             ["fEquipment"] = PhoneFinderRoutes.Id(snapshot.EquipmentId),
         }, excluded, search.SearchText ?? "");
         var ct = _pageCts.Token;
-        bool Current() => !_disposed && !_saving && CanEditPhones && ReferenceEquals(model, _model) && snapshot == PhoneFinderContext() &&
+        bool Current() => !ct.IsCancellationRequested && !_disposed && !_saving && CanEditPhones &&
+            IsCurrentCore(opening) && CurrentUser?.Id == actor.Id && phoneVersion == _phoneVersion &&
+            ReferenceEquals(model, _model) && snapshot == PhoneFinderContext() &&
             excluded.SequenceEqual(_phones.Select(item => item.PhoneId).Distinct().Order());
         try
         {
             var window = Services.GetRequiredService<ClaySelectAdvancedSearchService>();
             var db = Services.GetRequiredService<DbManager>();
-            var result = await window.OpenAsync<PhoneNumberLookup, int?>(Navigation.ToAbsoluteUri(address).AbsoluteUri, ct);
-            if (result?.Value is not int id) return null;
-            if (Current() && await PhoneFinderData.ResolveTelAsync(db, snapshot, excluded, id, ct) is { } phone && Current())
-                return ClaySelectExternalResult<PhoneNumberLookup, int?>.FromItem(phone);
-            if (!_disposed) _validationMessage = "Контекст оборудования или доступность номера изменились. Откройте поиск ещё раз.";
+            await window.OpenAcknowledgedAsync<PhoneNumberLookup, int?>(
+                Navigation.ToAbsoluteUri(address).AbsoluteUri, async (result, token) =>
+                {
+                    if (!Current() || token.IsCancellationRequested) return ClaySelectReturnDecision.Stale;
+                    if (result.Value is not int id || id <= 0) return ClaySelectReturnDecision.Rejected;
+                    PhoneNumberLookup? phone;
+                    int? connectionId = null;
+                    try
+                    {
+                        phone = await PhoneFinderData.ResolveTelAsync(db, snapshot, excluded, id, token);
+                        if (!Current() || token.IsCancellationRequested) return ClaySelectReturnDecision.Stale;
+                        if (phone is not null && snapshot.LocationId is > 0)
+                            connectionId = await Service.GetConnectionEquipmentIdAsync(id, snapshot.EmployeeId, snapshot.LocationId.Value);
+                    }
+                    catch (Exception error) when (error is Microsoft.Data.SqlClient.SqlException or TimeoutException or InvalidOperationException)
+                    {
+                        if (!Current() || token.IsCancellationRequested) return ClaySelectReturnDecision.Stale;
+                        await InvokeAsync(() =>
+                        {
+                            if (!Current() || token.IsCancellationRequested) return;
+                            _validationMessage = "Не удалось проверить телефонный номер. Повторите выбор в окне поиска.";
+                            StateHasChanged();
+                        });
+                        return Current() && !token.IsCancellationRequested
+                            ? ClaySelectReturnDecision.Rejected : ClaySelectReturnDecision.Stale;
+                    }
+
+                    var decision = ClaySelectReturnDecision.Stale;
+                    await InvokeAsync(() =>
+                    {
+                        if (!Current() || token.IsCancellationRequested) return;
+                        if (phone is null)
+                        {
+                            _validationMessage = "Выбранный номер больше недоступен. Повторите поиск.";
+                            decision = ClaySelectReturnDecision.Rejected;
+                        }
+                        else if (AddResolvedPhone(model, phone, connectionId))
+                        {
+                            _phoneVersion++;
+                            decision = ClaySelectReturnDecision.Accepted;
+                        }
+                        StateHasChanged();
+                    });
+                    return decision;
+                }, ct);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception error) when (error is JSException or System.Text.Json.JsonException or ArgumentException or
             InvalidOperationException or Microsoft.Data.SqlClient.SqlException)
         {
-            if (!_disposed) _validationMessage = "Не удалось завершить расширенный выбор телефонного номера.";
+            if (Current()) _validationMessage = "Не удалось завершить расширенный выбор телефонного номера.";
         }
         return null;
+    }
+
+    private bool AddResolvedPhone(global::Clayzor.Lib.Entities.Inventory.Equipment model, PhoneNumberLookup phone, int? connectionId)
+    {
+        if (_phones.Any(item => item.PhoneId == phone.Id)) return false;
+        _phones.Add(new EquipmentPhoneLink
+        {
+            PhoneId = phone.Id,
+            EquipmentId = model.Id,
+            Description = phone.Name,
+            ConnectionEquipmentId = connectionId,
+            AutoDialNumber = string.Empty,
+            Notes = string.Empty,
+        });
+        _phoneToAdd = null;
+        UpdatePhoneSourceFilters();
+        return true;
     }
 }
