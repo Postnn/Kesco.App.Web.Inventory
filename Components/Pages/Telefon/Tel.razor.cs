@@ -838,16 +838,25 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private async Task OpenParallelDialogAsync(PhoneParallelCall? existing)
     {
-        if (_model is not { } phone) return;
+        if (_model is not { } phone || !_availability.ParallelCalls.IsEditable) return;
         var original = existing is null ? new PhoneParallelCall() : TelParallelValues(existing);
         var key = existing?.CallNumber;
         var changedAt = existing?.ChangedAtUtc ?? default;
+        var deleting = false;
         PhoneRelationsSnapshot? Propose(PhoneParallelCall draft)
         {
             var index = key is null ? -1 : _relations.ParallelCalls.FindIndex(call => call.CallNumber == key);
             if (key is not null && (index < 0 || _relations.ParallelCalls[index].ChangedAtUtc != changedAt ||
                 !SameParallelValues(original, _relations.ParallelCalls[index])))
                 return null;
+            if (!_availability.ParallelCalls.IsEditable) return null;
+            if (deleting)
+            {
+                if (index < 0) return null;
+                var remaining = _relations.Clone();
+                remaining.ParallelCalls.RemoveAt(index);
+                return remaining;
+            }
             var others = _relations.ParallelCalls.Where((_, i) => i != index).Select(call => call.CallNumber);
             if (PhoneFormValidator.ValidateParallelCall(draft, phone.Number, others).Count > 0)
                 return null;
@@ -878,6 +887,12 @@ public partial class Tel : IDisposable, IAsyncDisposable
         }
         var session = await OpenTelRelationDraftAsync(TelParallelScope(existing), original, changedAt, Propose, ReadFresh, existing is null);
         if (session is null) return;
+        async Task<bool> DeleteCall(PhoneParallelCall currentInput)
+        {
+            deleting = true;
+            try { return await session.ApplyAsync(currentInput); }
+            finally { deleting = false; }
+        }
         try
         {
             var parameters = new DialogParameters<PhoneParallelCallDialog>
@@ -886,6 +901,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
                 { dialog => dialog.CurrentNumber, phone.Number },
                 { dialog => dialog.OtherNumbers, _relations.ParallelCalls.Where(item => item.CallNumber != key).Select(item => item.CallNumber).ToList() },
                 { dialog => dialog.TelDraft, session },
+                { dialog => dialog.DeleteCall, existing is null ? null : DeleteCall },
                 { dialog => dialog.PresenceTarget, GetPresenceTarget() },
             };
             await ShowTelRelationDialogAsync<PhoneParallelCallDialog>("Параллельный вызов", parameters);
