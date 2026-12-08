@@ -4,6 +4,8 @@ using Clayzor.Lib.Web.Controls.Services;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Data.SqlClient;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Net;
 
@@ -91,9 +93,8 @@ public partial class Net
             }
             else
             {
-                var dialog = await DialogService.ShowAsync<ClayEditorCancelDialog>("Отмена изменений",
-                    new DialogParameters(), new DialogOptions
-                    { CloseButton = true, CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small });
+                var dialog = await DialogService.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений",
+                    new DialogParameters(), new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseButton = true, CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small });
                 DialogResult? result;
                 try { result = await dialog.Result.WaitAsync(token); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)

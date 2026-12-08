@@ -47,8 +47,11 @@ public partial class Tel
                 return;
             }
 
+            var parameters = new DialogParameters<ClayEditorCancelDialog>();
+            if (Id <= 0 && CopyId <= 0)
+                parameters.Add(dialog => dialog.ResetText, "Отменить мои изменения и начать заново");
             var dialog = await DialogService.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений",
-                new DialogParameters(), new DialogOptionsEx
+                parameters, new DialogOptionsEx
                 {
                     DragMode = MudDialogDragMode.Simple, CloseOnEscapeKey = true, CloseButton = true,
                 });
