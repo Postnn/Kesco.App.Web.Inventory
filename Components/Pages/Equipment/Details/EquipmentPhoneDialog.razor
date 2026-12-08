@@ -6,11 +6,15 @@
 @inject NavigationManager Navigation
 
 <MudDialog>
-    <TitleContent>Срок возврата телефонного номера</TitleContent>
+    <TitleContent>@DialogTitle</TitleContent>
     <DialogContent>
         <ClayFormActions Form="@OwnerHelp" />
         @EditorPresence
-        <ClayEditorFocusScope Label="Срок возврата телефонного номера" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && (TelDraft is null || TelDraft.CanApply))" AdvanceOnEnter="true">
+        <ClayEditorFocusScope Label="@DialogTitle" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && (TelDraft is null || TelDraft.CanApply))" AdvanceOnEnter="true">
+            @if (PhoneContext is not null && EquipmentContext is not null)
+            {
+                <MudText>Установите дату окончания привязки (срок возврата) телефонного номера «@PhoneContext» к оборудованию «@EquipmentContext».</MudText>
+            }
             @if (TelDraft is null)
             {
                 @RawRestoreNotice
@@ -30,7 +34,7 @@
     </DialogContent>
     <DialogActions>
         <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelEditorAsync" Disabled="@(TelDraft is null ? _saving || CancelPending : TelDraft.Busy)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(TelDraft is null ? _saving || CancelPending || _saveBlocked || RawRestoreBlocked : !TelDraft.CanApply)" />
+        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(ReturnDateError is not null || (TelDraft is null ? _saving || CancelPending || _saveBlocked || RawRestoreBlocked : !TelDraft.CanApply))" />
     </DialogActions>
 </MudDialog>
 
@@ -58,6 +62,23 @@
     /// <summary>Область черновика, когда диалог открыт формой Tel.</summary>
     [Parameter] public TelRelationDraftSession<EquipmentPhoneReturnResult>? TelDraft { get; set; }
 
+    /// <summary>Текущая календарная дата клиента для вызова со стороны телефонного номера.</summary>
+    [Parameter] public Func<DateOnly>? ReadEarliestReturnDate { get; set; }
+
+    /// <summary>Подпись и ссылка телефонного номера из карточки, открывшей диалог.</summary>
+    [Parameter] public RenderFragment? PhoneContext { get; set; }
+
+    /// <summary>Подпись и ссылка оборудования из карточки, открывшей диалог.</summary>
+    [Parameter] public RenderFragment? EquipmentContext { get; set; }
+
+    private string DialogTitle => TelDraft is null
+        ? "Установить срок возврата телефонного номера"
+        : "Установить срок возврата оборудования";
+
+    private string? ReturnDateError => ReturnDate is { } date && ReadEarliestReturnDate is { } readToday &&
+        DateOnly.FromDateTime(date) < readToday()
+        ? "Срок возврата не может быть меньше текущей даты" : null;
+
     private RenderFragment Fields => @<text>
         <div class="equipment-ins-row">
             <ClayFieldChange Changed="@(TelDraft is null ? IsFieldChanged(nameof(ReturnDate), ReturnDate) : ReturnDate?.Date != TelDraft.Original.ReturnDate?.Date)"
@@ -65,6 +86,11 @@
                 <ClayDatePicker @bind-Value="ReturnDate" Options="_dateOptions" />
             </ClayFieldChange>
         </div>
+        @if (ReturnDateError is { } error)
+        {
+            <MudText Color="Color.Error" Typo="Typo.caption" role="alert"
+                     title="Установите дату в будущем, отвяжите номер от оборудования или очистите срок возврата, чтобы оставить привязку постоянной.">@error</MudText>
+        }
         <div class="equipment-ins-row">
             <ClayFieldChange Changed="@(TelDraft is null ? IsFieldChanged(nameof(Notes), Notes) : (Notes ?? string.Empty) != (TelDraft.Original.Notes ?? string.Empty))"
                              RawBaseline="@(TelDraft is { } notesDraft ? notesDraft.Original.Notes ?? string.Empty : OpeningFieldText(nameof(Notes)))">
@@ -78,6 +104,7 @@
     {
         if (TelDraft is null)
             return;
+        _dateOptions.Label = "Дата окончания";
         _dateOptions.DraftKey = TelDraft.Scope + ".return-date";
         _notesOptions.DraftKey = TelDraft.Scope + ".notes";
     }
@@ -110,6 +137,8 @@
 
     private async Task Apply()
     {
+        if (ReturnDateError is not null) return;
+
         var value = new EquipmentPhoneReturnResult(ReturnDate, Notes ?? string.Empty);
         if (TelDraft is not null && !await TelDraft.ApplyAsync(value))
             return;

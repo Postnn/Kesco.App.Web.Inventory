@@ -781,10 +781,22 @@ public partial class Tel : IDisposable, IAsyncDisposable
         if (session is null) return;
         try
         {
+            var phoneId = _model?.Id ?? 0;
+            var phoneNumber = _model?.FullNumber;
+            var equipmentCaption = string.IsNullOrWhiteSpace(item.Model) ? $"#{key.EquipmentId}" : item.Model;
+            if (!string.IsNullOrWhiteSpace(item.SerialNumber)) equipmentCaption += $" SN: {item.SerialNumber}";
             var parameters = new DialogParameters<EquipmentPhoneDialog>
             {
                 { dialog => dialog.ReturnDate, session.Initial.ReturnDate },
                 { dialog => dialog.Notes, session.Initial.Notes },
+                { dialog => dialog.PhoneContext, ReturnContextLink(
+                    phoneId > 0 && !string.IsNullOrWhiteSpace(phoneNumber) ? PhoneUrl(phoneId) : null,
+                    string.IsNullOrWhiteSpace(phoneNumber) ? "<не определен>" : phoneNumber,
+                    "Открыть карточку телефонного номера", () => OpenPhoneCardAsync(phoneId)) },
+                { dialog => dialog.EquipmentContext, ReturnContextLink(
+                    key.EquipmentId > 0 ? EquipmentUrl(key.EquipmentId) : null, equipmentCaption,
+                    "Открыть карточку оборудования", () => OpenEquipmentCardAsync(key.EquipmentId)) },
+                { dialog => dialog.ReadEarliestReturnDate, (Func<DateOnly>)ReadBusinessDay },
                 { dialog => dialog.TelDraft, session },
                 { dialog => dialog.PresenceTarget, GetPresenceTarget() },
             };

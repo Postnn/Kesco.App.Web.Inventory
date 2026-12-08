@@ -1034,10 +1034,18 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
 
         var original = originals.SingleOrDefault();
+        var phoneCaption = string.IsNullOrWhiteSpace(item.Description) ? "<не определен>" : item.Description;
+        var equipmentCaption = $"{model.EquipmentTypeName} {model.ModelName}".Trim();
+        if (equipmentCaption.Length == 0) equipmentCaption = $"#{model.Id}";
+        if (!string.IsNullOrWhiteSpace(model.SerialNumber)) equipmentCaption += $" SN: {model.SerialNumber}";
         var parameters = new DialogParameters<EquipmentPhoneDialog>
         {
             { dialog => dialog.ReturnDate, initial.ReturnDate },
             { dialog => dialog.Notes, initial.Notes },
+            { dialog => dialog.PhoneContext, RenderLink(string.IsNullOrWhiteSpace(item.Description) ? null : PhoneUrl(phoneId),
+                phoneCaption, "Открыть карточку телефонного номера", $"tel-form:{phoneId}") },
+            { dialog => dialog.EquipmentContext, RenderLink(EquipmentUrl(model.Id), equipmentCaption,
+                "Открыть карточку оборудования", $"equipment-form:{model.Id}") },
             { dialog => dialog.PresenceTarget, GetPresenceTarget() },
         };
         bool OwnsLink() => IsCurrentCore(opening) && CurrentUser?.Id == actor.Id && CanEditPhones && _phones.Contains(item) &&
@@ -1050,8 +1058,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             return;
         if (!OwnsLink())
         {
-            if (IsCurrentCore(opening) && CurrentUser?.Id == actor.Id && CanEditPhones && !_phones.Contains(item))
-                _validationMessage = missingPhone;
+            if (IsCurrentCore(opening) && CurrentUser?.Id == actor.Id && CanEditPhones)
+                _validationMessage = !_phones.Contains(item) ? missingPhone : "Связь изменилась. Сверьте данные основной карточки.";
             return;
         }
         item.ReturnDate = value.ReturnDate;
