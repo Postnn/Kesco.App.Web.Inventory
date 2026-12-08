@@ -34,10 +34,12 @@ window.clayModelEquipmentForm = {
 
     refreshOpener() {
         try {
-            if (!window.opener || window.opener.closed) return;
-            if (typeof window.opener.refresh === "function") window.opener.refresh();
+            if (!window.opener || window.opener.closed || typeof window.opener.refresh !== "function") return null;
+            window.opener.refresh();
+            return true;
         } catch (_) {
             // Родительское окно может быть в другом origin; его обновление необязательно.
+            return false;
         }
     },
 

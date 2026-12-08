@@ -21,7 +21,7 @@
         {
             <ClayPresencePanel Target="presenceTarget" />
         }
-        @if (_error is not null) { <MudAlert Class="mb-2" Severity="Severity.Warning">@_error</MudAlert> }
+        @if (_error is not null) { <MudAlert Class="mb-2" Severity="@(_error == VerifiedMessage ? Severity.Success : Severity.Warning)">@_error</MudAlert> }
         @if (_rawPending)
         {
             <MudAlert Class="mb-2" Severity="Severity.Warning" data-testid="slbl-input-readiness">
@@ -52,6 +52,10 @@
                             ValueSelector="@(x => x.Address)" TextSelector="@(x => x.Address)"
                             Value="@_address" ValueChanged="ChangeAddressAsync" />
                 <ClayRadioGroup TValue="SlBlKind?" Items="Kinds" Value="_kind" ValueChanged="ChangeKindAsync" />
+                @if (SelectionNotice is { } selectionNotice)
+                {
+                    <MudText Typo="Typo.caption" role="status">@selectionNotice</MudText>
+                }
                 @if (_kind is not null && _address is not null)
                 {
                     <MudText Typo="Typo.body2">Могут быть использованы следующие форматы: user@@domain.com, server.domain.com, domain.com</MudText>
@@ -64,14 +68,14 @@
                     }
                     @if (_differences is { } differences)
                     {
-                        <MudAlert Severity="Severity.Info">
+                        <MudAlert Severity="@(_partialIntent is null ? Severity.Info : Severity.Warning)">
                             @if (differences.NotDeleted.Length > 0)
                             {
-                                <div>Сохраненные записи, которых нет в черновике: @differences.NotDeleted</div>
+                                <div>@(_partialIntent is null ? "Сохраненные записи, которых нет в черновике" : "Сохраненные записи, которые не удалось удалить"): @differences.NotDeleted</div>
                             }
                             @if (differences.NotSaved.Length > 0)
                             {
-                                <div>Новые записи, которых нет в сохранённом списке: @differences.NotSaved</div>
+                                <div>@(_partialIntent is null ? "Новые записи, которых нет в сохранённом списке" : "Новые записи, которые не удалось сохранить"): @differences.NotSaved</div>
                             }
                         </MudAlert>
                     }
