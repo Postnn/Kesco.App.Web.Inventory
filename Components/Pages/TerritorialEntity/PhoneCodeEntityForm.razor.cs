@@ -5,12 +5,16 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Clayzor.Lib.Entities.Inventory;
 using Clayzor.Lib.Entities.TerritorialEntity;
+using Clayzor.Lib.Web.Controls.Components;
 using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Components.Select;
 using Clayzor.Lib.Web.Controls.Services;
 using Clayzor.Lib.Web.DBSelect.TerritorialEntity;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.TerritorialEntity;
 
@@ -46,6 +50,13 @@ public partial class PhoneCodeEntityForm
     private bool _territoryConflict;
     private bool _deleted;
     private string? _lastServerCode;
+    private string? _notFoundMessage;
+    private string? _writeFailureMessage;
+    private const string DeletedMessage = "Телефонный код удалён.";
+    private bool ShowNotFound => Message is not null && Message == _notFoundMessage && Draft is null;
+    private Severity MessageSeverity => Message == DeletedMessage ? Severity.Info
+        : Message is not null && Message == _writeFailureMessage ? Severity.Error
+        : Severity.Warning;
 
     private (int Generation, int EmployeeId, string Key, bool Editing)? _presenceContext;
     private ClayPresenceTarget? _presenceTarget;
@@ -83,6 +94,8 @@ public partial class PhoneCodeEntityForm
     protected override bool IsDomainRejection(Exception exception) => base.IsDomainRejection(exception);
     /// <inheritdoc />
     protected override bool SupportsEditorCancellation => true;
+    /// <inheritdoc />
+    protected override string FreshEditorObject => "актуальный телефонный код";
 
     /// <inheritdoc />
     protected override bool HasEditorTransientChanges => _activeSearch is not null && Draft?.SearchEpoch is not null;
@@ -172,6 +185,7 @@ public partial class PhoneCodeEntityForm
         _deleted = false;
         _territoryConflict = false;
         _lastServerCode = null;
+        _notFoundMessage = _writeFailureMessage = null;
         var source = _territorySource = new TerritorialEntitySelectDataSource(Db);
         var code = QueryId;
         var territory = QueryTerritory;
@@ -190,7 +204,7 @@ public partial class PhoneCodeEntityForm
             if (original is null)
             {
                 UpdateAccess();
-                Message = $"Телефонный код {code} не найден или недоступен!";
+                Message = _notFoundMessage = $"Телефонный код {code} не найден или недоступен!";
                 return null;
             }
             var savedTerritory = await source.GetByIdAsync(original.TerritoryId, routeToken);
@@ -217,6 +231,15 @@ public partial class PhoneCodeEntityForm
 
     private Task RefreshPhoneAsync() => RefreshAsync();
 
+    private async Task CloseNotFoundAsync()
+    {
+        if (Busy || Loading || !ShowNotFound) return;
+        var generation = EditorGeneration;
+        await RefreshOpenerAsync();
+        if (generation == EditorGeneration && Draft is null && _original is null)
+            await CloseAsync();
+    }
+
     private void UpdateAccess()
     {
         _territoryOptions.ReadOnly = !Editable;
@@ -226,10 +249,20 @@ public partial class PhoneCodeEntityForm
 
     private async Task ChangeTerritoryAsync(int? value)
     {
-        if (Draft is null) return;
+        if (Draft is null || DraftInputSuppressed || !Editable) return;
         _territoryConflict = false;
-        await UpdateDraftAsync(Draft with { TerritoryId = value });
+        await ChangePhoneDraftAsync(Draft with { TerritoryId = value });
     }
+
+    private Task ChangePhoneDraftAsync(FormState value)
+    {
+        if (DraftInputSuppressed || !Editable || Draft is null || value == Draft) return Task.CompletedTask;
+        if (Validation.Count > 0) Validation = ValidatePhoneDraft(value, out _);
+        return UpdateDraftAsync(value);
+    }
+
+    private Task ChangePhoneDraftAsync(int generation, Func<FormState, FormState> update) =>
+        generation == EditorGeneration && Draft is { } draft ? ChangePhoneDraftAsync(update(draft)) : Task.CompletedTask;
 
     private const string TerritorySearchScope = "phone-code.territory-search";
     private CancellationTokenSource? _activeSearch;
@@ -398,27 +431,45 @@ public partial class PhoneCodeEntityForm
     private string PhoneCodeEditLink(string code) =>
         Navigation.ToAbsoluteUri(TerritorialEntityRoutes.PhoneEdit(code)).AbsoluteUri;
 
+    private IReadOnlyList<string> ValidatePhoneDraft(FormState draft, out PhoneCodeEntityRecord value)
+    {
+        if (!TerritorialEntityRules.TryParseAreaLength(draft.Length, out var length))
+            length = string.IsNullOrEmpty(draft.Length) || draft.Length == "0" ? 0 : -1;
+        value = (_original ?? new PhoneCodeEntityRecord()) with
+        {
+            Code = draft.Code, TerritoryId = draft.TerritoryId ?? 0, Length = length, TypeId = draft.TypeId ?? -1, Comment = draft.Comment,
+        };
+        return TerritorialEntityRules.Validate(value);
+    }
+
     private async Task SaveAsync(bool close)
     {
         if (Busy || Draft is not { } draft) return;
+        if (!Editable)
+        {
+            if (close && !Dirty && _original is not null) await CloseAsync();
+            return;
+        }
+        if (Dirty && !CanCommitPhone) return;
+        Validation = ValidatePhoneDraft(draft, out var value);
+        if (Validation.Count != 0)
+        {
+            await FocusInvalidFieldAsync(value);
+            return;
+        }
         if (!Dirty && _original is not null)
         {
             if (close) await CloseAsync();
             return;
         }
-        if (!Editable || !CanCommitPhone || CurrentUser is not { } actor) return;
-        _ = TerritorialEntityRules.TryParseAreaLength(draft.Length, out var length);
-        var value = (_original ?? new PhoneCodeEntityRecord()) with
-        {
-            Code = draft.Code, TerritoryId = draft.TerritoryId ?? 0, Length = length, TypeId = draft.TypeId ?? -1, Comment = draft.Comment,
-        };
-        Validation = TerritorialEntityRules.Validate(value);
-        if (Validation.Count != 0) return;
+        if (!CanCommitPhone || CurrentUser is not { } actor) return;
+        var generation = EditorGeneration;
         var original = _original;
         var inserting = original is null;
         PhoneCodeEntityRecord? saved = null;
-        if (!await ExecuteWriteAsync(inserting ? "phone-code.insert" : "phone-code.update", async principal =>
-            saved = await TerritorialEntityData.SavePhoneAsync(Db, principal, actor.Id, original, value, Lifetime))) return;
+        if (!await ExecutePhoneWriteAsync(inserting ? "phone-code.insert" : "phone-code.update", async principal =>
+            saved = await TerritorialEntityData.SavePhoneAsync(Db, principal, actor.Id, original, value, Lifetime)) ||
+            generation != EditorGeneration) return;
         _lastServerCode = value.Code;
         if (saved is null)
         {
@@ -431,31 +482,82 @@ public partial class PhoneCodeEntityForm
         await AfterDraftCleanupAsync(async () =>
         {
             await RefreshOpenerAsync();
-            if (Dirty) return;
+            if (generation != EditorGeneration || Dirty) return;
             if (close) await CloseAsync();
             else if (inserting)
                 NavigateAfterConfirmedWrite(PhoneCodeEditLink(saved.Code));
         });
     }
 
+    private async Task FocusInvalidFieldAsync(PhoneCodeEntityRecord value)
+    {
+        var key = value.TerritoryId <= 0 ? _territoryOptions.DraftKey
+            : _original is null && (!TerritorialEntityRules.IsRequiredText(value.Code) || value.Code.Length > 20) ? _codeOptions.DraftKey
+            : value.Length is < 1 or > byte.MaxValue ? _lengthOptions.DraftKey
+            : value.TypeId < 0 ? _typeOptions.DraftKey
+            : value.Comment.Length > 100 ? _commentOptions.DraftKey : null;
+        if (key is null) return;
+        try { await JS.InvokeVoidAsync("clayNumPool.focus", Lifetime, DraftRootSelector, key); }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or OperationCanceledException) { }
+    }
+
     private async Task DeleteAsync()
     {
         if (_original is not { } original || !CanDelete || !CanCommitPhone ||
-            !await ConfirmAsync("Удаление", "Вы уверены, что хотите удалить информацию о телефонном коде?")) return;
-        if (!CanCommitPhone || !ReferenceEquals(_original, original) || Draft is not { } submitted || CurrentUser is not { } actor)
+            Draft is not { } submitted || CurrentUser is not { } actor) return;
+        var generation = EditorGeneration;
+        if (!await ConfirmPhoneCodeDeleteAsync() || generation != EditorGeneration ||
+            !CanDelete || !CanCommitPhone || CurrentUser?.Id != actor.Id ||
+            !ReferenceEquals(Draft, submitted) || !ReferenceEquals(_original, original))
             return;
-        if (!await ExecuteWriteAsync("phone-code.delete", async principal =>
-            await TerritorialEntityData.DeletePhoneAsync(Db, principal, actor.Id, original, Lifetime))) return;
+        Validation = [];
+        if (!await ExecutePhoneWriteAsync("phone-code.delete", principal =>
+            TerritorialEntityData.DeletePhoneAsync(Db, principal, actor.Id, original, Lifetime)) ||
+            generation != EditorGeneration) return;
         _deleted = true;
-        _lastServerCode = original.Code;
+        _lastServerCode = null;
         AcceptCommitted(submitted, ToState(original));
         UpdateAccess();
         await AfterDraftCleanupAsync(async () =>
         {
-            Message = "Телефонный код удалён.";
+            Message = DeletedMessage;
             await RefreshOpenerAsync();
-            if (!Dirty) await CloseAsync();
+            if (generation == EditorGeneration && !Dirty) await CloseAsync();
         });
+    }
+
+    private async Task<bool> ConfirmPhoneCodeDeleteAsync()
+    {
+        const string title = "Сообщение";
+        var parameters = new DialogParameters<ConfirmDialog>
+        {
+            { dialog => dialog.Title, title },
+            { dialog => dialog.Message, "Вы уверены, что хотите удалить информацию о телефонном коде?" },
+            { dialog => dialog.ConfirmText, "Да" },
+            { dialog => dialog.CancelText, "Нет" },
+        };
+        var dialog = await Dialogs.ShowExAsync<ConfirmDialog>(title, parameters,
+            new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, BackdropClick = false, CloseOnEscapeKey = true });
+        return await dialog.Result is { Canceled: false };
+    }
+
+    private async Task<bool> ExecutePhoneWriteAsync(string operation, Func<string?, Task> write)
+    {
+        var generation = EditorGeneration;
+        _writeFailureMessage = null;
+        var failed = false;
+        var result = await ExecuteWriteAsync(operation, async principal =>
+        {
+            try { await write(principal); }
+            catch (Exception exception) when (exception is not (OperationCanceledException or TerritorialEntityRuleException { BaselineConflict: true }))
+            {
+                failed = true;
+                throw;
+            }
+        });
+        if (!result && failed && generation == EditorGeneration)
+            _writeFailureMessage = Message;
+        return result;
     }
 
     private static FormState ToState(PhoneCodeEntityRecord value) => new(value.TerritoryId, value.Code,
