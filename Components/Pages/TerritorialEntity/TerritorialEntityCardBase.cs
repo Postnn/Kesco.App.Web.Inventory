@@ -99,6 +99,9 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     /// <summary>Редактор предоставляет свежее чтение для безопасных команд отмены и обновления.</summary>
     protected virtual bool SupportsEditorCancellation => false;
 
+    /// <summary>Объект в сообщениях об отказе перечитать исходную запись.</summary>
+    protected virtual string FreshEditorObject => "актуальную территорию";
+
     /// <summary>Дополнительный живой ввод редактора, ожидающий явной отмены.</summary>
     protected virtual bool HasEditorTransientChanges => false;
 
@@ -407,7 +410,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
                 if (!IsCurrentEditor(registration, currentGeneration, token)) return;
                 if (fresh is null)
                 {
-                    Message = "Не удалось прочитать актуальную территорию. Ввод сохранён.";
+                    Message = $"Не удалось прочитать {FreshEditorObject}. Ввод сохранён.";
                     return;
                 }
                 await AcceptFreshEditorAsync(registration, currentGeneration, scope.Revision, fresh, token);
@@ -457,7 +460,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
             if (!IsCurrentEditor(registration, generation, token)) return;
             if (fresh is null)
             {
-                Message = "Не удалось прочитать актуальную территорию. Черновик сохранён.";
+                Message = $"Не удалось прочитать {FreshEditorObject}. Черновик сохранён.";
                 return;
             }
             if (!Dirty && !scope.HasRaw && !_baselineConflict && !_restoreIncomplete)
