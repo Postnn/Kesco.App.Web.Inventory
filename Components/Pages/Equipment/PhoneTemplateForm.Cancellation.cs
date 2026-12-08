@@ -277,7 +277,7 @@ public partial class PhoneTemplateForm
                 return;
             var dirty = unresolved || IsModified || scope.HasRaw || _inputMissingOriginal ||
                 !MatchesBrowserTemplateText(_writeBaseline?.PhoneTemplate, snapshot.Text);
-            var choice = dirty ? await AskTemplateCancelChoiceAsync() : refresh
+            var choice = dirty ? await AskTemplateCancelChoiceAsync(allowReset: !unresolved) : refresh
                 ? ClayEditorCancelChoice.ResetAndStay : ClayEditorCancelChoice.CloseWithoutSaving;
             if (!Current() || choice == ClayEditorCancelChoice.Continue)
                 return;
@@ -406,9 +406,13 @@ public partial class PhoneTemplateForm
         _releaseTransitionAfterRender = bound;
     }
 
-    private async Task<ClayEditorCancelChoice> AskTemplateCancelChoiceAsync()
+    private async Task<ClayEditorCancelChoice> AskTemplateCancelChoiceAsync(bool allowReset = true)
     {
-        var dialog = await DialogService.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений", new DialogParameters(),
+        var parameters = new DialogParameters<ClayEditorCancelDialog>
+        {
+            { prompt => prompt.AllowReset, allowReset },
+        };
+        var dialog = await DialogService.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений", parameters,
             new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseOnEscapeKey = true, CloseButton = true });
         return await dialog.Result is { Canceled: false, Data: ClayEditorCancelChoice choice }
             ? choice : ClayEditorCancelChoice.Continue;
@@ -486,7 +490,7 @@ public partial class PhoneTemplateForm
             var scope = await journal.ReadEditorScopeAsync(TemplateInputScope, _pageCts.Token);
             if (!Current()) return;
             if ((unresolved || scope.HasRaw || IsModified) &&
-                await AskTemplateCancelChoiceAsync() != ClayEditorCancelChoice.CloseWithoutSaving)
+                await AskTemplateCancelChoiceAsync(allowReset: false) != ClayEditorCancelChoice.CloseWithoutSaving)
                 return;
             if (Current())
                 await CloseApprovedTemplateAsync(journal, scope.Revision, null, target);
