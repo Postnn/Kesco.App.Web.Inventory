@@ -4,6 +4,7 @@ using Clayzor.Lib.Web.Controls.Components.Grid;
 using Dapper;
 using Kesco.App.Web.Inventory.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Data.SqlClient;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Default;
 
@@ -12,6 +13,8 @@ public partial class FinderTel
 {
     private FinderTelContext _context = new(null, null, null, null, null);
     private IReadOnlyDictionary<int, FinderTelType> _types = new Dictionary<int, FinderTelType>();
+    private bool _readingTypes;
+    private bool _typeReadFailed;
     protected override string GridId => "finder-tel-grid";
     protected override string Title => "Выбор телефонного номера";
     protected override string DefaultOrder => "FullNumber, ShortNumber, Id, ConnectionEquipmentId";
@@ -30,6 +33,16 @@ public partial class FinderTel
     [SupplyParameterFromQuery(Name = "fEquipment")] public string? EquipmentQuery { get; set; }
     [Inject] private IConfiguration Configuration { get; set; } = null!;
 
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        var oldContext = ContextToken;
+        base.OnParametersSet();
+        if (oldContext == ContextToken) return;
+        _types = new Dictionary<int, FinderTelType>();
+        _readingTypes = _typeReadFailed = false;
+    }
+
     protected override bool TryReadContext()
     {
         if (!PhoneFinderRoutes.TryId(LocationQuery, out var location) || !PhoneFinderRoutes.TryId(EmployeeQuery, out var employee) ||
@@ -46,9 +59,29 @@ public partial class FinderTel
 
     protected override async Task LoadLookupsAsync(CancellationToken ct)
     {
-        var types = await PhoneFinderData.ReadTypesAsync(Db, ct);
-        if (!ct.IsCancellationRequested) _types = types.ToDictionary(type => type.Id);
+        if (_readingTypes || ct.IsCancellationRequested) return;
+        _readingTypes = true;
+        try
+        {
+            var types = (await PhoneFinderData.ReadTypesAsync(Db, ct)).ToDictionary(type => type.Id);
+            if (ct.IsCancellationRequested) return;
+            _types = types;
+            _typeReadFailed = false;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception exception) when (exception is SqlException or TimeoutException or InvalidOperationException
+            or ArgumentException or UnauthorizedAccessException)
+        {
+            if (!ct.IsCancellationRequested) _typeReadFailed = true;
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested) _readingTypes = false;
+        }
     }
+
+    private Task RetryTypesAsync() => CurrentUser is not null && !Loading && _typeReadFailed
+        ? LoadLookupsAsync(ContextToken) : Task.CompletedTask;
 
     private string TypeLabel(int id) => _types.GetValueOrDefault(id)?.Name is { Length: > 0 } name
         ? name : id.ToString(CultureInfo.InvariantCulture);

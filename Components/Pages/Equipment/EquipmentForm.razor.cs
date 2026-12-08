@@ -1000,17 +1000,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 : null;
             if (_disposed || version != _phoneVersion || !ReferenceEquals(model, _model))
                 return;
-            _phones.Add(new EquipmentPhoneLink
-            {
-                PhoneId = phone.Id,
-                EquipmentId = model.Id,
-                Description = phone.Name,
-                ConnectionEquipmentId = connectionId,
-                AutoDialNumber = string.Empty,
-                Notes = string.Empty,
-            });
-            _phoneToAdd = null;
-            UpdatePhoneSourceFilters();
+            if (!AddResolvedPhone(model, phone, connectionId))
+                _phoneToAdd = null;
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
