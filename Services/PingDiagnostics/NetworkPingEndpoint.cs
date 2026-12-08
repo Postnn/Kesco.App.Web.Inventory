@@ -55,7 +55,7 @@ internal static class NetworkPingEndpoint
             var result = await ping.AttemptAsync(target, ct);
             return Results.Json(LegacyPingResult.FromAttempts([result]));
         }
-        catch (PingDiagnosticException e) when (e.Kind == PingFailureKind.Input)
+        catch (PingDiagnosticException e) when (e.Kind == PingFailureKind.Input && !string.IsNullOrWhiteSpace(host.ToString()))
         {
             return Results.BadRequest(e.Message);
         }
