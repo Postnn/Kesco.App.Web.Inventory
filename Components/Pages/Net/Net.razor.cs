@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Net;
 
@@ -60,6 +62,9 @@ public partial class Net : IAsyncDisposable
     private string? _windowsPrincipal;
     private string? _socketNotes;
     private string? _validationMessage;
+    private (NetDraft Draft, IReadOnlyList<string> Errors)? _invalidInput;
+    private IReadOnlyList<string> CurrentInputErrors =>
+        _model is { } model && _invalidInput is { } invalid && Snapshot(model) == invalid.Draft ? invalid.Errors : [];
     private string? _linkError;
     private string? _loadError;
     private string? _parentRefreshWarning;
@@ -196,6 +201,7 @@ public partial class Net : IAsyncDisposable
             _reconciliation = null;
             _loadError = null;
             _validationMessage = null;
+            _invalidInput = null;
             _parentRefreshWarning = null;
             _linkError = null;
             _model = null;
@@ -476,8 +482,19 @@ public partial class Net : IAsyncDisposable
 
     private async Task SaveAsync(bool closeAfterSave)
     {
-        if (_model is null || _loading || _saving || _poeRunning || CurrentUser is null || RequiresReconciliation || OperationBlocked || InputBlocked)
+        if (_model is not { } model || _loading || _saving || _poeRunning || CurrentUser is null || RequiresReconciliation || OperationBlocked || InputBlocked)
             return;
+        var submitted = Snapshot(model);
+        var command = new LocalNetworkPort { Id = model.Id };
+        submitted.ApplyTo(command);
+        _validationMessage = null;
+        var errors = command.ValidateInput();
+        _invalidInput = errors.Count == 0 ? null : (submitted, errors);
+        if (errors.Count != 0)
+        {
+            StateHasChanged();
+            return;
+        }
         if (!IsModified)
         {
             if (closeAfterSave)
@@ -485,26 +502,15 @@ public partial class Net : IAsyncDisposable
             return;
         }
 
-        var model = _model;
-        var submitted = Snapshot(model);
         var expectedChangedAt = model.ChangedAtUtc;
-        var command = new LocalNetworkPort { Id = model.Id };
-        submitted.ApplyTo(command);
         var version = ++_loadVersion;
         _saving = true;
-        _validationMessage = null;
         StateHasChanged();
         await Task.Delay(100);
         try
         {
             if (!IsCurrentSave(model, version))
                 return;
-            var validation = command.Validate();
-            if (validation is not null)
-            {
-                _validationMessage = validation;
-                return;
-            }
             var currentUser = await Employee.GetCurrentAsync(Db, _windowsPrincipal, _pageCts.Token);
             if (!IsCurrentSave(model, version))
                 return;
@@ -529,7 +535,9 @@ public partial class Net : IAsyncDisposable
 
             try
             {
-                await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
+                var refreshed = await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
+                if (refreshed == false && IsCurrent(version, model.Id))
+                    _parentRefreshWarning = "Изменения сохранены, но родительский грид не обновлён. Обновите его при следующем открытии.";
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException)
             {
@@ -591,7 +599,7 @@ public partial class Net : IAsyncDisposable
             OperationBlocked || _operationContext is not { } context || !await VerifyNetInputReadyAsync(context) ||
             !IsCurrentSave(model, version) || _saving || _poeRunning)
             return;
-        if (!await ConfirmAsync("Перезапустить PoE?", "Перезапустить PoE для этого порта?"))
+        if (!await ConfirmAsync("Внимание!", "Перезапустить PoE?"))
             return;
         if (!IsCurrentSave(model, version) || model.Poe != 1 || _saving || _poeRunning || OperationBlocked || RawInputBlocked)
             return;
@@ -649,7 +657,8 @@ public partial class Net : IAsyncDisposable
             { dialog => dialog.ConfirmText, "Да" },
             { dialog => dialog.CancelText, "Нет" },
         };
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>(title, parameters);
+        var dialog = await DialogService.ShowExAsync<ConfirmDialog>(title, parameters,
+            new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, BackdropClick = false, CloseOnEscapeKey = true });
         var result = await dialog.Result;
         return result is not null && !result.Canceled;
     }
