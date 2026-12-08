@@ -21,6 +21,7 @@ public partial class InventoryMainMenu : IDisposable
     private bool _loadAttempted;
     private bool _loading;
     private string? _error;
+    private string? _reportError;
 
     /// <summary>Текущий код запроса для активного пункта и контекстного отчёта.</summary>
     [Parameter] public int? CurrentQueryId { get; set; }
@@ -32,7 +33,6 @@ public partial class InventoryMainMenu : IDisposable
     [Inject] private IConfiguration Configuration { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
-    [Inject] private Clayzor.Lib.Web.Controls.ClayErrorService ErrorService { get; set; } = default!;
     [Inject] private ILogger<InventoryMainMenu> Logger { get; set; } = default!;
 
     /// <inheritdoc />
@@ -58,23 +58,32 @@ public partial class InventoryMainMenu : IDisposable
     {
         _loadAttempted = true;
         _loading = true;
-        _loadedQueryId = CurrentQueryId;
+        var queryId = CurrentQueryId;
+        _loadedQueryId = queryId;
         _error = null;
+        _reportError = null;
+        _menuData = null;
+        _items = [];
         try
         {
-            var data = await InventoryMenuData.LoadAsync(Db, CurrentQueryId);
-            if (data.Items.Count == 0 && ErrorService.IsCurrentErrorConnectivity)
-            {
-                _error = "Не удалось загрузить меню из таблицы Запросы. Проверьте соединение и повторите попытку.";
-                return;
-            }
-            _menuData = data;
+            var data = await InventoryMenuData.LoadAsync(Db, queryId);
             var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (queryId != CurrentQueryId) return;
+
+            _menuData = data;
             ApplyMenu(authState.User);
+            if (data.ContextQueryLoadFailed)
+                _error = "Не удалось загрузить сведения о контекстном отчёте. Повторите попытку.";
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception) when (DbManager.IsConnectivityError(exception))
+        {
+            if (queryId == CurrentQueryId)
+                _error = "Не удалось загрузить меню из таблицы Запросы. Проверьте соединение и повторите попытку.";
         }
         catch (Exception exception) when (exception is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
-            _error = "Не удалось загрузить меню из таблицы Запросы. Повторите попытку.";
+            if (queryId == CurrentQueryId)
+                _error = "Не удалось загрузить меню из таблицы Запросы. Повторите попытку.";
         }
         finally
         {
@@ -101,13 +110,19 @@ public partial class InventoryMainMenu : IDisposable
     private void ApplyMenu(System.Security.Claims.ClaimsPrincipal user)
     {
         _items = InventoryMainMenuComposer.Build(
-            _menuData!, CurrentQueryId, Configuration, Navigation.Uri, CanOpenSettings(user), Navigation.BaseUri);
+            _menuData!, CurrentQueryId, Configuration, Navigation.Uri, CanOpenSettings(user), Navigation.BaseUri, ShowReportErrorAsync);
         LogDisabledLinks(_items);
+    }
+
+    private Task ShowReportErrorAsync(string message)
+    {
+        _reportError = message;
+        return InvokeAsync(StateHasChanged);
     }
 
     private async Task RetryAsync()
     {
-        _loadedQueryId = null;
+        if (_loading) return;
         await LoadAsync();
     }
 

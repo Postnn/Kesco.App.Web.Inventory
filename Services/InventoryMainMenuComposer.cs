@@ -13,7 +13,8 @@ public static class InventoryMainMenuComposer
         IConfiguration configuration,
         string currentUri,
         bool canOpenSettings,
-        string? applicationBaseUri = null)
+        string? applicationBaseUri = null,
+        Func<string, Task>? onReportError = null)
     {
         var items = new List<ClayNavigationMenuItem>
         {
@@ -30,7 +31,9 @@ public static class InventoryMainMenuComposer
                 Id = "context-report",
                 Text = data.CurrentQuery.ReportMenuItem,
                 Href = link.Href,
-                Disabled = link.Error is not null,
+                Disabled = link.Error is not null && onReportError is null,
+                OnActivate = link.Error is { } reason && onReportError is not null
+                    ? () => onReportError(reason) : null,
                 Title = link.Error ?? data.CurrentQuery.ReportMenuItem,
             });
         }
