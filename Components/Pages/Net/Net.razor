@@ -50,6 +50,14 @@
             {
                 <MudAlert Severity="Severity.Warning">Текущий пользователь не определён. Изменение и перезапуск PoE запрещены.</MudAlert>
             }
+            @if (CurrentInputErrors is { Count: > 0 } errors)
+            {
+                <MudAlert Severity="Severity.Error" data-testid="net-validation-summary">
+                    <strong>Неверно заполнены поля</strong>
+                    <ul>@foreach (var error in errors) { <li>@error</li> }</ul>
+                    <div>Запись не может быть сохранена.</div>
+                </MudAlert>
+            }
             @if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
                 <MudAlert Severity="Severity.Error">@_validationMessage</MudAlert>
