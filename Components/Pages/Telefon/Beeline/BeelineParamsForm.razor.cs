@@ -51,6 +51,7 @@ public partial class BeelineParamsForm
     [SupplyParameterFromQuery(Name = "id")] public string? Id { get; set; }
     [Inject] private IConfiguration Config { get; set; } = null!;
     [Inject] private ClayFormWindowService Windows { get; set; } = null!;
+    [Inject] private ISnackbar Snackbar { get; set; } = null!;
 
     private BeelineContract? _contract;
     private string[] _zones = [];
@@ -63,6 +64,11 @@ public partial class BeelineParamsForm
     private bool _submittedUnavailable;
     private (string Id, long Revision)? _submittedIdentity;
     private bool _retryingRecovery;
+    private string? _writeFailureMessage;
+
+    private Severity MessageSeverity => Message == NoEquipment ? Severity.Info
+        : Message is not null && Message == _writeFailureMessage ? Severity.Error
+        : Severity.Warning;
 
     private bool ShowRecovery => !Loading && CurrentUser is not null && CanReadMissingDraft &&
         (Draft is not null || StorageBlocked) && (_contract is null || !Editable && StorageBlocked);
@@ -147,6 +153,9 @@ public partial class BeelineParamsForm
     protected override bool SupportsEditorCancellation => true;
 
     /// <inheritdoc />
+    protected override string FreshEditorObject => "актуальный договор Билайн";
+
+    /// <inheritdoc />
     protected override DraftRowVersion? ReadDraftRowVersion() => _contract is { } contract ? VersionOf(contract) : null;
 
     private static DraftRowVersion VersionOf(BeelineContract contract) =>
@@ -195,6 +204,7 @@ public partial class BeelineParamsForm
     {
         _contract = null;
         _freshReadFailure = null;
+        _writeFailureMessage = null;
         _freshRecovery = null;
         _submittedRecovery = null;
         _submittedUnavailable = false;
@@ -311,11 +321,18 @@ public partial class BeelineParamsForm
         _ => error.Message,
     };
 
-    private Task ChangeZoneAsync(string? zone) => Draft is { } draft && !_openingSim
-        ? UpdateDraftAsync(draft with { TimeZone = zone ?? "" }) : Task.CompletedTask;
+    private Task ChangeZoneAsync(string? zone) => Draft is { } draft
+        ? ChangeParametersAsync(draft with { TimeZone = zone ?? "" }) : Task.CompletedTask;
 
-    private Task ChangeEmailAsync(string? email) => Draft is { } draft && !_openingSim
-        ? UpdateDraftAsync(draft with { EmailManager = email ?? "" }) : Task.CompletedTask;
+    private Task ChangeEmailAsync(string? email) => Draft is { } draft
+        ? ChangeParametersAsync(draft with { EmailManager = email ?? "" }) : Task.CompletedTask;
+
+    private Task ChangeParametersAsync(BeelineDraft draft)
+    {
+        if (_openingSim || DraftInputSuppressed || !Editable || draft == Draft) return Task.CompletedTask;
+        if (Validation.Count > 0) Validation = BeelineRules.Validate(draft, _zones);
+        return UpdateDraftAsync(draft);
+    }
 
     private async Task SaveAsync(bool close)
     {
@@ -339,9 +356,11 @@ public partial class BeelineParamsForm
         }
 
         var employeeId = CurrentUser!.Id;
+        var generation = EditorGeneration;
         BeelineContract? saved = null;
-        if (!await ExecuteWriteAsync("beeline.update", async principal =>
-            saved = await BeelineData.SaveAsync(Db, principal, employeeId, original, draft, _zones, Lifetime)))
+        if (!await ExecuteBeelineWriteAsync(async principal =>
+            saved = await BeelineData.SaveAsync(Db, principal, employeeId, original, draft, _zones, Lifetime)) ||
+            generation != EditorGeneration || !ReferenceEquals(_contract, original))
             return;
 
         if (saved is null)
@@ -354,9 +373,29 @@ public partial class BeelineParamsForm
         AcceptCommitted(draft, DraftFrom(saved));
         await AfterDraftCleanupAsync(async () =>
         {
-            Message = "Параметры договора сохранены.";
+            if (generation != EditorGeneration) return;
             if (close && !Dirty) await CloseAsync();
+            else Snackbar.Add("Параметры договора сохранены.", Severity.Success);
         });
+    }
+
+    private async Task<bool> ExecuteBeelineWriteAsync(Func<string?, Task> write)
+    {
+        var generation = EditorGeneration;
+        _writeFailureMessage = null;
+        var failed = false;
+        var result = await ExecuteWriteAsync("beeline.update", async principal =>
+        {
+            try { await write(principal); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failed = true;
+                throw;
+            }
+        });
+        if (!result && failed && generation == EditorGeneration)
+            _writeFailureMessage = Message;
+        return result;
     }
 
     private async Task OpenSimAsync()
