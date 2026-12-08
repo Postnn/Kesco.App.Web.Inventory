@@ -14,6 +14,7 @@ public partial class Home
     private readonly ClayGridOptions _gridOptions = new()
     {
         Dynamic = true,
+        EmptyText = "Ничего не найдено.",
         Id = "clay-grid-root",
         ShowPagination = true,
         ColumnMenuMode = ColumnMenuMode.Always,
