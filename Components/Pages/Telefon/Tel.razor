@@ -499,6 +499,17 @@
 </ClayEntityForm>
 
 @code {
+    private RenderFragment ReturnContextLink(string? url, string caption, string title, Func<Task> open) => @<text>
+        @if (url is null)
+        {
+            @caption
+        }
+        else
+        {
+            <a href="@url" title="@title" @onclick="@open" @onclick:preventDefault>@caption</a>
+        }
+    </text>;
+
     private RenderFragment FieldWarning(PhoneFieldAvailability availability, string message, string? tooltip = null) => builder =>
     {
         if (!availability.HasIncompatibleValue) return;
