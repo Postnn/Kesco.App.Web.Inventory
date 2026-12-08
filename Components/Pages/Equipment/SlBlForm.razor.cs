@@ -363,7 +363,7 @@ public partial class SlBlForm : IAsyncDisposable
             if (SlBlData.Validate(_text) is { } invalid) { _error = invalid; return; }
 
             var intent = new SlBlIntent(Guid.NewGuid(), _address, kind, _original, _text);
-            if (!await ConfirmAsync("Данная операция может выполняться до двух минут. Вы уверены, что хотите выполнить данную операцию?")) return;
+            if (!await ConfirmAsync("Данная операция может выполняться до двух минут.\nВы уверены, что хотите выполнить данную операцию?")) return;
             if (!await ConfirmRawReadyAsync(registration, ct)) return;
             var confirmedText = await ReadEditorTextAsync(ct);
             if (!string.Equals(confirmedText, intent.Desired, StringComparison.Ordinal))
@@ -401,7 +401,7 @@ public partial class SlBlForm : IAsyncDisposable
             {
                 var decision = await ReadCloseDecisionAsync(ct);
                 if (!Dirty && !_rawPending && decision.Scope is not { HasRaw: true } &&
-                    await ConfirmAsync($"{VerifiedMessage} Закрыть форму?", "Сообщение"))
+                    await ConfirmAsync($"{VerifiedMessage}\nЗакрыть форму?", "Сообщение"))
                     await CloseOwnedDraftAsync(decision, () => CloseAfterVerifiedAsync(ct), ct);
             }
         }
@@ -688,7 +688,7 @@ public partial class SlBlForm : IAsyncDisposable
             {
                 if (SlBlData.Validate(_text) is null)
                     _differences = await SlBlData.CompareAsync(Db, new(address, kind), _text, _lifetime.Token);
-                if (!await ConfirmAsync("Изменения не сохранены! Вы хотите заново загрузить данные?")) return;
+                if (!await ConfirmAsync("Изменения не сохранены!\nВы хотите заново загрузить данные?")) return;
                 latest = await SlBlData.ReadAsync(Db, address, _lifetime.Token);
                 if (latest is null) { _error = "Актуальный список недоступен. Повторите чтение для сверки."; return; }
             }
@@ -795,11 +795,11 @@ public partial class SlBlForm : IAsyncDisposable
 
     private async Task<bool> ConfirmAsync(string message, string title = "Подтверждение")
     {
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>(title, new DialogParameters<ConfirmDialog>
+        var dialog = await Dialogs.ShowExAsync<ConfirmDialog>(title, new DialogParameters<ConfirmDialog>
         {
             { dialog => dialog.Title, title }, { dialog => dialog.Message, message },
             { dialog => dialog.ConfirmText, "Да" }, { dialog => dialog.CancelText, "Нет" },
-        });
+        }, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
         return await dialog.Result is { Canceled: false };
     }
 

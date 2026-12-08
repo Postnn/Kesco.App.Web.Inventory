@@ -382,7 +382,7 @@
                     { item => item.ConfirmText, "Ознакомился" },
                     { item => item.CancelText, "Вернуться" },
                 };
-                var warning = await CancellationDialogs.ShowAsync<ConfirmDialog>("Предупреждение", parameters);
+                var warning = await CancellationDialogs.ShowExAsync<ConfirmDialog>("Предупреждение", parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
                 if (await warning.Result is { Canceled: false } && OwnerCurrent?.Invoke() != false &&
                     names.SequenceEqual(UncheckedServerNames))
                     _reviewedServerNames = names;

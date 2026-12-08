@@ -646,7 +646,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         {
             { d => d.Title, title }, { d => d.Message, message }, { d => d.ConfirmText, "Да" }, { d => d.CancelText, "Нет" },
         };
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>(title, parameters);
+        var dialog = await Dialogs.ShowExAsync<ConfirmDialog>(title, parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
         return await dialog.Result is { Canceled: false };
     }
 

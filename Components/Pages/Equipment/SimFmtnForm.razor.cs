@@ -192,7 +192,7 @@ public partial class SimFmtnForm
         _confirmingDelete = true;
         try
         {
-            if (!await ConfirmAsync("Удаление", "Вы уверены, что хотите удалить информацию о FMTN?") ||
+            if (!await ConfirmAsync("Сообщение", "Вы уверены, что хотите удалить информацию о FMTN?") ||
                 context != (EditorGeneration, Id, CurrentUser?.Id) || !ReferenceEquals(_original, original) ||
                 ChangingIdentity || !CanCommit || !CanDelete)
                 return;

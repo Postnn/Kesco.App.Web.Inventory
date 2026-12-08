@@ -280,7 +280,7 @@
                 { dialog => dialog.ConfirmText, "Да" },
                 { dialog => dialog.CancelText, "Нет" },
             };
-            var confirmation = await DialogService.ShowAsync<ConfirmDialog>("Удаление сервера", parameters);
+            var confirmation = await DialogService.ShowExAsync<ConfirmDialog>("Удаление сервера", parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
             if (await confirmation.Result is { Canceled: false } && IsEditorCurrent() &&
                 ReferenceEquals(servers, Servers) && !_saving && !CancelPending)
                 Servers.Remove(item);

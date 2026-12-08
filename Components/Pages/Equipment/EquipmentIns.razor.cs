@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 using EquipmentEntity = Clayzor.Lib.Entities.Inventory.Equipment;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
@@ -756,10 +758,10 @@ public partial class EquipmentIns : IAsyncDisposable
 
     private async Task<bool> ConfirmAsync(string message)
     {
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>(
+        var dialog = await DialogService.ShowExAsync<ConfirmDialog>(
             "Подтверждение",
             new DialogParameters<ConfirmDialog> { { component => component.Message, message } },
-            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+            new DialogOptionsEx { CloseButton = true, MaxWidth = MaxWidth.Small, DragMode = MudDialogDragMode.Simple });
         var result = await dialog.Result;
         return result is { Canceled: false };
     }
