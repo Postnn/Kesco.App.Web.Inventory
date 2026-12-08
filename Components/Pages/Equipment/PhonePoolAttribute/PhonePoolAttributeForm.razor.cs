@@ -52,6 +52,7 @@ public partial class PhonePoolAttributeForm
     private (string Id, long Revision)? _submittedIdentity;
     private bool _retryingRecovery;
     private bool _writePending;
+    private string? _attributeWriteError;
     private const string PendingWriteMessage = "Есть незавершённая попытка изменения атрибута. Повтор записи заблокирован.";
     private PhonePoolAttributeKey? RequestedKey => PhonePoolAttributeKey.Parse(Id);
 
@@ -204,7 +205,7 @@ public partial class PhonePoolAttributeForm
         }
         Validation = [];
         PhonePoolAttributeCard? saved = null;
-        if (!await ExecuteWriteAsync(original.Attribute is null ? "phone-pool-attribute.insert" : "phone-pool-attribute.update",
+        if (!await ExecuteAttributeWriteAsync(original, original.Attribute is null ? "phone-pool-attribute.insert" : "phone-pool-attribute.update",
             async principal => saved = await PhonePoolAttributeData.SaveAsync(Db, principal, CurrentUser!.Id,
                 original.Key, original.Attribute, draft.Value, Lifetime))) return;
 
@@ -229,17 +230,17 @@ public partial class PhonePoolAttributeForm
         {
             var parameters = new DialogParameters<ConfirmDialog>
             {
-                { dialog => dialog.Title, "Удаление" },
+                { dialog => dialog.Title, "Внимание!" },
                 { dialog => dialog.CancelText, "Нет" },
                 { dialog => dialog.Message, $"Вы уверены, что хотите удалить значение атрибута {original.Key.Type}?" },
             };
-            var dialog = await Dialogs.ShowExAsync<ConfirmDialog>("Удаление", parameters,
+            var dialog = await Dialogs.ShowExAsync<ConfirmDialog>("Внимание!", parameters,
                 new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseOnEscapeKey = true, CloseButton = true });
             if (await dialog.Result is not { Canceled: false, Data: true } || !ReferenceEquals(original, _card) || !CanCommit) return;
 
             var submitted = Draft;
             PhonePoolAttributeCard? saved = null;
-            if (!await ExecuteWriteAsync("phone-pool-attribute.delete", async principal =>
+            if (!await ExecuteAttributeWriteAsync(original, "phone-pool-attribute.delete", async principal =>
                 saved = await PhonePoolAttributeData.DeleteAsync(Db, principal, CurrentUser!.Id, original.Key,
                     attribute, Lifetime)))
                 return;
@@ -255,6 +256,24 @@ public partial class PhonePoolAttributeForm
             });
         }
         finally { _confirmingDelete = false; }
+    }
+
+    private async Task<bool> ExecuteAttributeWriteAsync(PhonePoolAttributeCard original, string operation, Func<string?, Task> action)
+    {
+        _attributeWriteError = null;
+        var writeFailed = false;
+        var written = await ExecuteWriteAsync(operation, async principal =>
+        {
+            try { await action(principal); }
+            catch
+            {
+                writeFailed = true;
+                throw;
+            }
+        });
+        if (!written && writeFailed && ReferenceEquals(original, _card))
+            _attributeWriteError = Message;
+        return written;
     }
 
     private Task BeforeLocationAsync(LocationChangingContext context)
