@@ -12,7 +12,7 @@
 @inject IConfiguration Configuration
 @inject IJSRuntime JS
 
-<MudDialog>
+<MudDialog Class="equipment-viewport-dialog">
     <TitleContent>@(IsEdit ? "Изменение расположения" : "Новое расположение")</TitleContent>
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.EquipmentLocation" />

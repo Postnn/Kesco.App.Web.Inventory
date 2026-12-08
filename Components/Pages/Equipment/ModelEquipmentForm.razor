@@ -80,8 +80,10 @@
                                         SelectedItemChanged="OnEquipmentTypeChanged"
                                         Options="_typeOptions" />
                         </ClayFieldChange>
-                        <ClayCheckbox State="_sortTypesByName" StateChanged="OnTypeSortChanged"
-                                      Label="сортировать типы в списке по алфавиту" />
+                        <div class="model-equipment-type-sort">
+                            <ClayCheckbox State="_sortTypesByName" StateChanged="OnTypeSortChanged"
+                                          Label="сортировать типы в списке по алфавиту" />
+                        </div>
                     </div>
                 </div>
 
@@ -117,7 +119,7 @@
 
                 @if (ShowMonitor)
                 {
-                    <div class="model-equipment-row">
+                    <div class="model-equipment-row model-equipment-numeric-row">
                         <ClayFieldChange Changed="@(baseline is not null && baseline.MonitorSize != _model.MonitorSize)">
                             <ClayNumber Value="MonitorSize" ValueChanged="OnMonitorSizeChanged" Options="_monitorSizeOptions" />
                         </ClayFieldChange>
