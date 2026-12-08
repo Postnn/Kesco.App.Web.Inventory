@@ -1,3 +1,4 @@
+@inject Clayzor.Lib.Web.Controls.ClayErrorService ErrorService
 @implements IDisposable
 @using Clayzor.Lib.Entities.Inventory
 @using Clayzor.Lib.Web.Controls.Components.Grid
@@ -22,10 +23,7 @@
         {
             <MudAlert Severity="Severity.Error">
                 <div>Не удалось загрузить историю сетевых имён.</div>
-                <details>
-                    <summary>Детали ошибки</summary>
-                    <div class="clay-grid-error-text">@_error</div>
-                </details>
+                <ClayInlineErrorDetails Text="@_error" />
                 <ClayToolbarButton Options="_retryButtonOptions" OnClick="LoadAsync" />
             </MudAlert>
         }
@@ -65,7 +63,7 @@
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
     private bool _loading;
-    private Exception? _error;
+    private string? _error;
     private IReadOnlyList<EquipmentNetworkNameHistory> _items = [];
     private IReadOnlyDictionary<DateTime, DateTime> _localDates = new Dictionary<DateTime, DateTime>();
     private readonly ClayToolbarButtonOptions _retryButtonOptions = new() { Text = "Повторить" };
@@ -125,7 +123,7 @@
         catch (JSDisconnectedException) { }
         catch (Exception exception) when (exception is SqlException or InvalidOperationException or JSException or TimeoutException)
         {
-            if (!_disposed && IsCurrent()) _error = exception;
+            if (!_disposed && IsCurrent()) _error = ErrorService.PresentInline(exception);
         }
         finally
         {

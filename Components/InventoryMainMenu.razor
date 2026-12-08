@@ -10,6 +10,7 @@
             <div class="d-flex flex-wrap align-center gap-3">
                 <span>@_error</span>
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="RetryAsync">Повторить</MudButton>
+                <ClayInlineErrorDetails Text="@_errorDetails" />
             </div>
         </MudAlert>
     }

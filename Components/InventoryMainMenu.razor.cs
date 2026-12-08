@@ -22,6 +22,7 @@ public partial class InventoryMainMenu : IDisposable
     private bool _loading;
     private string? _error;
     private string? _reportError;
+    private string? _errorDetails;
 
     /// <summary>Текущий код запроса для активного пункта и контекстного отчёта.</summary>
     [Parameter] public int? CurrentQueryId { get; set; }
@@ -29,6 +30,7 @@ public partial class InventoryMainMenu : IDisposable
     /// <summary>Дополнительные действия внутри полосы меню.</summary>
     [Parameter] public RenderFragment? Actions { get; set; }
 
+    [Inject] private Clayzor.Lib.Web.Controls.ClayErrorService ErrorService { get; set; } = default!;
     [Inject] private DbManager Db { get; set; } = default!;
     [Inject] private IConfiguration Configuration { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
@@ -61,6 +63,7 @@ public partial class InventoryMainMenu : IDisposable
         var queryId = CurrentQueryId;
         _loadedQueryId = queryId;
         _error = null;
+        _errorDetails = null;
         _reportError = null;
         _menuData = null;
         _items = [];
@@ -72,18 +75,27 @@ public partial class InventoryMainMenu : IDisposable
 
             _menuData = data;
             ApplyMenu(authState.User);
-            if (data.ContextQueryLoadFailed)
+            if (data.ContextQueryLoadError is { } failure)
+            {
                 _error = "Не удалось загрузить сведения о контекстном отчёте. Повторите попытку.";
+                _errorDetails = ErrorService.PresentInline(failure);
+            }
         }
         catch (Microsoft.Data.SqlClient.SqlException exception) when (DbManager.IsConnectivityError(exception))
         {
             if (queryId == CurrentQueryId)
+            {
                 _error = "Не удалось загрузить меню из таблицы Запросы. Проверьте соединение и повторите попытку.";
+                _errorDetails = ErrorService.PresentInline(exception);
+            }
         }
         catch (Exception exception) when (exception is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
             if (queryId == CurrentQueryId)
+            {
                 _error = "Не удалось загрузить меню из таблицы Запросы. Повторите попытку.";
+                _errorDetails = ErrorService.PresentInline(exception);
+            }
         }
         finally
         {

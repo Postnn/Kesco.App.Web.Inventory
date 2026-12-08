@@ -146,6 +146,16 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private bool _loaded;
     private bool _notFound;
     private string? _loadError;
+    private string? _loadErrorDetails;
+    private (string Message, string Details)? _inlineSqlValidation;
+    private Clayzor.Lib.Web.Controls.ClayErrorService Errors =>
+        Services.GetService<Clayzor.Lib.Web.Controls.ClayErrorService>() ?? new Clayzor.Lib.Web.Controls.ClayErrorService();
+
+    private void ShowSqlValidation(string message, Microsoft.Data.SqlClient.SqlException exception)
+    {
+        _validationMessage = message;
+        _inlineSqlValidation = (message, Errors.PresentInline(exception));
+    }
     private bool _allowNavigation;
     private bool _disposed;
     private int _loadedId = -1;
@@ -491,7 +501,9 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         _loaded = false;
         _notFound = false;
         _loadError = null;
+        _loadErrorDetails = null;
         _validationMessage = null;
+        _inlineSqlValidation = null;
         _accountsVisible = false;
         ClearAccountSecrets();
         return version;
@@ -702,10 +714,11 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             if (reset is null)
             {
                 _model = null;
-                _loadError = sql.Message;
+                _loadError = "Не удалось загрузить оборудование.";
+                _loadErrorDetails = Errors.PresentInline(sql);
             }
             else if (IsCurrent(reset))
-                _validationMessage = $"Не удалось перечитать оборудование. {sql.Message} Черновик сохранён.";
+                ShowSqlValidation("Не удалось перечитать оборудование. Черновик сохранён.", sql);
         }
         finally
         {
@@ -2389,6 +2402,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     {
         _saving = true;
         _validationMessage = null;
+        _inlineSqlValidation = null;
         var original = OriginalSnapshotModel();
         StateHasChanged();
         try
@@ -2518,6 +2532,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var equipmentId = _model.Id;
         _saving = true;
         _validationMessage = null;
+        _inlineSqlValidation = null;
         try
         {
             var url = await Service.GetSimDetailUrlAsync(equipmentId, Configuration["URI_accounting_phone_form"]!);
@@ -3114,6 +3129,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var phonesModified = PhonesModified;
         _saving = true;
         _validationMessage = null;
+        _inlineSqlValidation = null;
         _warningMessage = null;
         StateHasChanged();
         var writeCommitted = false;
@@ -3270,12 +3286,12 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 return;
             if (writeCommitted)
             {
-                _validationMessage = $"Оборудование сохранено, но последующее действие не выполнено. {ErrorDetails(ex)} Повторяйте только обновление данных.";
+                ShowSqlValidation("Оборудование сохранено, но последующее действие не выполнено. Повторяйте только обновление данных.", ex);
             }
             else
             {
                 await PersistDraftAsync();
-                _validationMessage = $"Оборудование не сохранено. {ErrorDetails(ex)}";
+                if (IsCurrentSave(model, version)) ShowSqlValidation("Оборудование не сохранено.", ex);
             }
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)
@@ -3332,6 +3348,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var version = ++_operationVersion;
         _saving = true;
         _validationMessage = null;
+        _inlineSqlValidation = null;
         StateHasChanged();
         var knownCompletion = false;
         try

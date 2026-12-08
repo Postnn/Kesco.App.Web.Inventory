@@ -85,6 +85,10 @@
         }
         else if (_loadError is not null)
         {
+            <MudAlert Severity="Severity.Error" Class="mb-2">
+                @_loadError
+                <ClayInlineErrorDetails Text="@_loadErrorDetails" />
+            </MudAlert>
             <div class="mb-3">
                 <ClayToolbarButton Options="_refreshOptions" OnClick="RetryLoadAsync" />
             </div>
@@ -136,6 +140,10 @@
                     @foreach (var line in _validationMessage.Split('\n'))
                     {
                         <div>@line</div>
+                    }
+                    @if (_inlineSqlValidation is { } sqlValidation && sqlValidation.Message == _validationMessage)
+                    {
+                        <ClayInlineErrorDetails Text="@sqlValidation.Details" />
                     }
                 </MudAlert>
             }

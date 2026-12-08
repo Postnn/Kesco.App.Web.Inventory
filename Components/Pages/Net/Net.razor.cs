@@ -67,6 +67,11 @@ public partial class Net : IAsyncDisposable
         _model is { } model && _invalidInput is { } invalid && Snapshot(model) == invalid.Draft ? invalid.Errors : [];
     private string? _linkError;
     private string? _loadError;
+    private string? _loadErrorDetails;
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+    private Clayzor.Lib.Web.Controls.ClayErrorService Errors =>
+        Services.GetService(typeof(Clayzor.Lib.Web.Controls.ClayErrorService)) as Clayzor.Lib.Web.Controls.ClayErrorService
+        ?? new Clayzor.Lib.Web.Controls.ClayErrorService();
     private string? _parentRefreshWarning;
     private NetDraft? _originalSnapshot;
     private int? _switchToId = -1;
@@ -200,6 +205,7 @@ public partial class Net : IAsyncDisposable
             _notFound = false;
             _reconciliation = null;
             _loadError = null;
+            _loadErrorDetails = null;
             _validationMessage = null;
             _invalidInput = null;
             _parentRefreshWarning = null;
@@ -223,13 +229,16 @@ public partial class Net : IAsyncDisposable
         catch (OperationCanceledException) when (_disposed || version != _loadVersion)
         {
         }
-        catch (Microsoft.Data.SqlClient.SqlException)
+        catch (Microsoft.Data.SqlClient.SqlException exception)
         {
             if (IsCurrent(version, id))
             {
                 CurrentUser = null;
                 if (submitted is null)
+                {
                     _loadError = "Не удалось загрузить порт локальной сети. Проверьте соединение и повторите попытку.";
+                    _loadErrorDetails = Errors.PresentInline(exception);
+                }
                 else
                     AcceptWithoutReload(submitted, "Изменения сохранены, но перечитать порт не удалось. Поздний ввод сохранён в открытой форме.");
             }
@@ -281,7 +290,10 @@ public partial class Net : IAsyncDisposable
         catch (Microsoft.Data.SqlClient.SqlException error) when (error.Number == 229 && acceptReset is null && submitted is null && currentUser is not null)
         {
             if (IsCurrent(version, id))
+            {
                 _loadError = "Нет доступа к записи порта локальной сети.";
+                _loadErrorDetails = Errors.PresentInline(error);
+            }
             return;
         }
         if (!IsCurrent(version, id))

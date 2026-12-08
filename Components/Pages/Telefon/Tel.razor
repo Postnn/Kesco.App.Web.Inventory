@@ -67,7 +67,10 @@
         }
         @if (_loadError is not null)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">@_loadError</MudAlert>
+            <MudAlert Severity="Severity.Error" Class="mb-2">
+                @_loadError
+                <ClayInlineErrorDetails Text="@_loadErrorDetails" />
+            </MudAlert>
             <ClayToolbarButton Options="_retryOptions" Disabled="@_loading" OnClick="RetryLoadAsync" />
         }
         else if (_notFound)
@@ -88,7 +91,13 @@
             @if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
                 <div data-tel-validation-summary tabindex="-1">
-                    <MudAlert Severity="Severity.Error" Class="mb-2">@_validationMessage</MudAlert>
+                    <MudAlert Severity="Severity.Error" Class="mb-2">
+                        @_validationMessage
+                        @if (_inlineSqlValidation is { } sqlValidation && sqlValidation.Message == _validationMessage)
+                        {
+                            <ClayInlineErrorDetails Text="@sqlValidation.Details" />
+                        }
+                    </MudAlert>
                 </div>
             }
             @if (!string.IsNullOrWhiteSpace(_warningMessage))
