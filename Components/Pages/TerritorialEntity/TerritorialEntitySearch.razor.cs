@@ -50,6 +50,8 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private ClayGrid<IClayGridRow>? _metadataGrid;
     private bool _refreshRegistered;
     private string? _message;
+    private string? _failureMessage;
+    private bool _initialLoadFailed;
     private string? _treeRefreshError;
     private string? _paneRefreshError;
     private int? _total;
@@ -61,6 +63,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     [SupplyParameterFromQuery(Name = "selectedids")] public string? SelectedIdsQuery { get; set; }
     private readonly SortedSet<int> _checked = [];
     private string? _selectionStorageKey;
+    private bool _changingSelection;
     private TerritoryViewState? _viewState;
     private int _clid;
     private bool _persistView;
@@ -74,6 +77,11 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         var context = Navigation.Uri;
         if (_context == context) return;
         _context = context;
+        ResetContext();
+    }
+
+    private void ResetContext()
+    {
         _generation++;
         _windowViewKey = null;
         _persistView = false;
@@ -84,6 +92,8 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         _loadPending = true;
         _loading = true;
         _message = null;
+        _failureMessage = null;
+        _initialLoadFailed = false;
         _treeRefreshError = null;
         _paneRefreshError = null;
         _total = null;
@@ -93,12 +103,18 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         ResetNode();
     }
 
+    private void ShowFailure(string message) => _message = _failureMessage = message;
+
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!_loadPending)
         {
-            await EnsureRefreshRegistrationAsync();
+            if (ReturnMode is null && _treeOptions is not null)
+            {
+                try { await EnsureRefreshRegistrationAsync(); }
+                catch (Exception ex) when (ex is JSException or InvalidOperationException or OperationCanceledException) { }
+            }
             return;
         }
         _loadPending = false;
@@ -117,8 +133,9 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 return;
             }
             var identity = (await Authentication.GetAuthenticationStateAsync()).User.Identity;
-            CurrentUser = await Employee.GetCurrentWithRolesAsync(Db, identity?.IsAuthenticated == true ? identity.Name : null, _lifetime.Token);
-            if (_disposed || generation != _generation) return;
+            var user = await Employee.GetCurrentWithRolesAsync(Db, identity?.IsAuthenticated == true ? identity.Name : null, _lifetime.Token);
+            if (!IsCurrent(generation)) return;
+            CurrentUser = user;
             if (CurrentUser is null)
             {
                 _message = "Не удалось подтвердить текущего сотрудника.";
@@ -136,13 +153,15 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 }
                 var storageKey = $"territory-selection:{CurrentUser.Id}:{RequestId}:{string.Join(',', roots ?? [])}";
                 var stored = await JS.InvokeAsync<string?>("sessionStorage.getItem", _lifetime.Token, storageKey);
-                if (stored is not null && !TerritorialEntityRoutes.TrySelectedIds(stored, out initial) ||
-                    !await TerritorialEntityData.SelectionInScopeAsync(Db, initial, roots, _lifetime.Token))
+                if (!IsCurrent(generation)) return;
+                var invalidStorage = stored is not null && !TerritorialEntityRoutes.TrySelectedIds(stored, out initial);
+                var available = !invalidStorage && await TerritorialEntityData.SelectionInScopeAsync(Db, initial, roots, _lifetime.Token);
+                if (!IsCurrent(generation)) return;
+                if (!available)
                 {
                     _message = "Сохранённый выбор содержит недоступную территорию.";
                     return;
                 }
-                if (_disposed || generation != _generation) return;
                 _checked.UnionWith(initial);
                 _selectionStorageKey = storageKey;
             }
@@ -161,7 +180,8 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 actions.Add(new() { Label = access.TerritoryUpdate ? "Редактировать" : "Карточка",
                     Icon = Icons.Material.Filled.Edit, OnExecute = OpenTerritoryAsync });
             if (ReturnMode == "1" && TerritorialEntityRoutes.IsLocalReturn(RequestId, ReturnOrigin, Navigation.BaseUri))
-                actions.Add(new() { Label = "Выбрать значение", Icon = Icons.Material.Filled.Check, OnExecute = ReturnAsync });
+                actions.Add(new() { Label = "Выбрать значение", Icon = Icons.Material.Filled.Check,
+                    OnExecute = node => IsCurrent(generation) ? ReturnAsync(node) : Task.CompletedTask });
             else if (ReturnMode == "1") _message = "Не подтверждён запрос окна выбора. Вернитесь в вызывающую форму.";
 
             _source = new(Db, roots, total => _ = InvokeAsync(() =>
@@ -206,7 +226,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
             {
                 SelectionMode = ReturnMode == "2" ? ClayTreeSelectionMode.Multiple : ClayTreeSelectionMode.Single,
                 IsChecked = node => node.RawId is int key && _checked.Contains(key),
-                ToggleCheckedAsync = ToggleCheckedAsync,
+                ToggleCheckedAsync = node => IsCurrent(generation) ? ToggleCheckedAsync(node) : Task.CompletedTask,
                 EnableDragDrop = ReturnMode is null && roots is null && access.TerritoryUpdate,
                 ReparentNodeAsync = ReparentNodeAsync,
                 TreeId = "territorial-search", SelectSql = TerritorialEntityData.TreeSource,
@@ -225,7 +245,11 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            if (generation == _generation) _message = "Не удалось загрузить дерево территорий. Откройте страницу повторно.";
+            if (IsCurrent(generation))
+            {
+                _initialLoadFailed = true;
+                ShowFailure("Не удалось загрузить дерево территорий.");
+            }
         }
         finally
         {
@@ -322,40 +346,75 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private async Task OpenNewTerritoryAsync(int? parent)
     {
         if (!_canAddTerritory || _loading || _disposed) return;
-        var generation = _generation;
-        await EnsureRefreshRegistrationAsync();
-        if (_disposed || generation != _generation) return;
         var route = TerritorialEntityRoutes.TerritoryEdit(parent ?? 0, addChild: parent.HasValue);
-        if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(route).AbsoluteUri,
-                $"territory-create-{parent ?? 0}", _lifetime.Token))
-            _message = "Браузер заблокировал окно территории.";
+        await OpenTerritoryWindowAsync(route, $"territory-create-{parent ?? 0}");
     }
 
     private async Task OpenTerritoryAsync(ClayTreeNode node)
     {
         if (node.RawId is not int id || id <= 0) return;
-        await EnsureRefreshRegistrationAsync();
-        if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(TerritorialEntityRoutes.TerritoryEdit(id)).AbsoluteUri,
-                "territory-form", _lifetime.Token))
-            _message = "Браузер заблокировал окно территории.";
+        await OpenTerritoryWindowAsync(TerritorialEntityRoutes.TerritoryEdit(id), "territory-form");
+    }
+
+    private async Task OpenTerritoryWindowAsync(string route, string window)
+    {
+        if (ReturnMode is not null || _loading || _disposed || _moving) return;
+        var generation = _generation;
+        try
+        {
+            await EnsureRefreshRegistrationAsync();
+            if (!IsCurrent(generation)) return;
+            if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(route).AbsoluteUri, window, _lifetime.Token) &&
+                IsCurrent(generation)) _message = "Браузер заблокировал окно территории.";
+        }
+        catch (OperationCanceledException) when (!IsCurrent(generation)) { }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
+        {
+            if (IsCurrent(generation)) ShowFailure("Не удалось открыть карточку территории.");
+        }
     }
 
     private async Task ToggleCheckedAsync(ClayTreeNode node)
     {
-        if (_returning || _selectionStorageKey is null || node.RawId is not int id || id <= 0) return;
-        if (!_checked.Remove(id))
+        if (_returning || _changingSelection || ReturnMode != "2" || _selectionStorageKey is not { } storageKey ||
+            node.RawId is not int id || id <= 0) return;
+        var generation = _generation;
+        _changingSelection = true;
+        try
         {
-            if (_checked.Count >= 1000) { _message = "Можно выбрать до 1000 территорий."; return; }
-            _checked.Add(id);
+            if (!_checked.Remove(id))
+            {
+                if (!TerritorialEntityRoutes.TryRoots(RootIds, Root, Parent, out var roots)) return;
+                var selected = await TerritorialEntityData.SelectTreeBranchAsync(Db, id, _checked.ToArray(), roots, _lifetime.Token);
+                if (!IsCurrent(generation)) return;
+                if (selected is null) { _message = "Выбранная территория больше недоступна."; return; }
+                if (selected.Count > 1000) { _message = "Можно выбрать до 1000 территорий."; return; }
+                _checked.Clear();
+                _checked.UnionWith(selected);
+            }
+            _message = null;
+            await JS.InvokeVoidAsync("sessionStorage.setItem", _lifetime.Token, storageKey, string.Join(',', _checked));
         }
-        try { await JS.InvokeVoidAsync("sessionStorage.setItem", _lifetime.Token, _selectionStorageKey, string.Join(',', _checked)); }
-        catch (JSException) { _message = "Выбор доступен в окне, но сохранить его в браузере не удалось."; }
-        StateHasChanged();
+        catch (OperationCanceledException) when (!IsCurrent(generation)) { }
+        catch (JSException)
+        {
+            if (IsCurrent(generation)) _message = "Выбор доступен в окне, но сохранить его в браузере не удалось.";
+        }
+        catch (Exception)
+        {
+            if (IsCurrent(generation)) ShowFailure("Не удалось проверить связанные территории. Выбор не изменён.");
+        }
+        finally
+        {
+            _changingSelection = false;
+            if (IsCurrent(generation)) StateHasChanged();
+        }
     }
 
     private async Task ReturnMultipleAsync()
     {
-        if (_returning || _selectionStorageKey is null || ReturnMode != "2") return;
+        if (_returning || _changingSelection || _selectionStorageKey is null || ReturnMode != "2" ||
+            !TerritorialEntityRoutes.IsLocalReturn(RequestId, ReturnOrigin, Navigation.BaseUri)) return;
         var ids = _checked.ToArray();
         var generation = _generation;
         _returning = true;
@@ -364,14 +423,17 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
             if (!TerritorialEntityRoutes.TryRoots(RootIds, Root, Parent, out var roots) ||
                 !await TerritorialEntityData.SelectionInScopeAsync(Db, ids, roots, _lifetime.Token))
             {
-                _message = "Одна из выбранных территорий больше недоступна.";
+                if (IsCurrent(generation)) _message = "Одна из выбранных территорий больше недоступна.";
                 return;
             }
-            if (generation != _generation || _disposed) return;
-            if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, ids))
-                _message = "Не удалось вернуть выбор в вызывающее окно.";
+            if (!IsCurrent(generation)) return;
+            if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, ids) &&
+                IsCurrent(generation)) ShowFailure("Не удалось вернуть выбор в вызывающее окно.");
         }
-        catch (Exception) when (!_disposed) { _message = "Не удалось проверить или передать выбранные территории."; }
+        catch (Exception)
+        {
+            if (IsCurrent(generation)) ShowFailure("Не удалось проверить или передать выбранные территории.");
+        }
         finally { _returning = false; }
     }
 
@@ -399,12 +461,16 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
 
     private async Task PersistViewAsync(TerritoryViewState state)
     {
+        var generation = _generation;
         try
         {
             if (_windowViewKey is { } key) await JS.InvokeVoidAsync("sessionStorage.setItem", _lifetime.Token, key, state.Serialize());
             else await TerritorialEntityData.SaveViewStateAsync(Db, _clid, state, _lifetime.Token);
         }
-        catch (Exception) when (!_disposed) { _message = "Не удалось сохранить состояние дерева."; }
+        catch (Exception)
+        {
+            if (IsCurrent(generation)) _message = "Не удалось сохранить состояние дерева.";
+        }
     }
 
     private async Task ResetViewAsync()
@@ -418,7 +484,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
 
     private async Task ReturnAsync(ClayTreeNode node)
     {
-        if (_returning || node.RawId is not int id || id <= 0 ||
+        if (_returning || ReturnMode != "1" || node.RawId is not int id || id <= 0 ||
             !TerritorialEntityRoutes.IsLocalReturn(RequestId, ReturnOrigin, Navigation.BaseUri)) return;
         var generation = _generation;
         _returning = true;
@@ -431,19 +497,38 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 return;
             }
             if (_disposed || generation != _generation) return;
-            if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, id))
-                _message = "Не удалось передать выбранную территорию в вызывающее окно.";
+            if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, id) &&
+                IsCurrent(generation)) ShowFailure("Не удалось передать выбранную территорию в вызывающее окно.");
         }
         catch (OperationCanceledException) when (_disposed) { }
-        catch (Exception) when (!_disposed && generation == _generation)
+        catch (Exception)
         {
-            _message = "Не удалось проверить или передать выбранную территорию.";
+            if (IsCurrent(generation)) ShowFailure("Не удалось проверить или передать выбранную территорию.");
         }
         finally { _returning = false; }
     }
 
-    private async Task CloseAsync() =>
-        await JS.InvokeVoidAsync("clayModelEquipmentForm.close", _lifetime.Token);
+    private async Task CloseAsync()
+    {
+        if (_returning || _changingSelection) return;
+        var generation = _generation;
+        _returning = true;
+        try
+        {
+            if (ReturnMode == "2" && _selectionStorageKey is { } storageKey)
+            {
+                _checked.Clear();
+                try { await JS.InvokeVoidAsync("sessionStorage.removeItem", _lifetime.Token, storageKey); }
+                catch (JSException) { }
+            }
+            if (IsCurrent(generation)) await JS.InvokeVoidAsync("clayModelEquipmentForm.close", _lifetime.Token);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or OperationCanceledException)
+        {
+            if (IsCurrent(generation)) ShowFailure("Не удалось закрыть окно выбора.");
+        }
+        finally { _returning = false; }
+    }
 
     private async Task ReloadTreeAsync() =>
         await RefreshViewAsync(_generation, reloadTree: true);
