@@ -410,26 +410,24 @@
                             </div>
                             @if (MacCount > 0)
                             {
-                                <div class="equipment-form-mac-field">
-                                    <ClayField Options="_macFieldOptions">
-                                    <div class="equipment-form-mac">
-                                        <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddress != _model.MacAddress)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddress ?? string.Empty : null)">
+                                <div class="equipment-form-mac">
+                                    <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddress != _model.MacAddress)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddress ?? string.Empty : null)">
+                                        <ClayField Options="_macFieldOptions">
                                             <ClayTextBox Value="@_model.MacAddress" ValueChanged="@(value => OnMacChanged(value, 1))" Options="_macOptions" />
+                                        </ClayField>
+                                    </ClayFieldChange>
+                                    @if (MacCount > 1)
+                                    {
+                                        <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddress2 != _model.MacAddress2)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddress2 ?? string.Empty : null)">
+                                            <ClayTextBox Value="@_model.MacAddress2" ValueChanged="@(value => OnMacChanged(value, 2))" Options="_mac2Options" />
                                         </ClayFieldChange>
-                                        @if (MacCount > 1)
-                                        {
-                                            <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddress2 != _model.MacAddress2)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddress2 ?? string.Empty : null)">
-                                                <ClayTextBox Value="@_model.MacAddress2" ValueChanged="@(value => OnMacChanged(value, 2))" Options="_mac2Options" />
-                                            </ClayFieldChange>
-                                        }
-                                        @if (MacCount > 2)
-                                        {
-                                            <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddressIlo != _model.MacAddressIlo)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddressIlo ?? string.Empty : null)">
-                                                <ClayTextBox Value="@_model.MacAddressIlo" ValueChanged="@(value => OnMacChanged(value, 3))" Options="_macIloOptions" />
-                                            </ClayFieldChange>
-                                        }
-                                    </div>
-                                    </ClayField>
+                                    }
+                                    @if (MacCount > 2)
+                                    {
+                                        <ClayFieldChange Changed="@(baseline is not null && baseline.Equipment.MacAddressIlo != _model.MacAddressIlo)" RawBaseline="@(baseline is not null ? baseline?.Equipment?.MacAddressIlo ?? string.Empty : null)">
+                                            <ClayTextBox Value="@_model.MacAddressIlo" ValueChanged="@(value => OnMacChanged(value, 3))" Options="_macIloOptions" />
+                                        </ClayFieldChange>
+                                    }
                                 </div>
                             }
                             else

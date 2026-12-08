@@ -116,11 +116,11 @@
                             <ClayFieldChange Changed="@(_canEdit && _model.Number != _originalPhone.Number)" RawBaseline="@(_canEdit ? _originalPhone.Number ?? string.Empty : null)">
                                 <ClayTextBox Value="@_model.Number" ValueChanged="OnNumberChanged" Options="_numberOptions" />
                                 @PhoneFieldNotices(phoneFieldIssues, "Number")
+                                @if (!string.IsNullOrWhiteSpace(_model.FullNumber))
+                                {
+                                    <div class="phone-form-meta phone-form-full-number">Полный номер: @_model.FullNumber</div>
+                                }
                             </ClayFieldChange>
-                            @if (!string.IsNullOrWhiteSpace(_model.FullNumber))
-                            {
-                                <div class="phone-form-meta">Полный номер: @_model.FullNumber</div>
-                            }
                         </div>
                         <ClayFieldChange Changed="@(_canEdit && _model.StationId != _originalPhone.StationId)" WatchLookupRaw="@(_canEdit)">
                             <ClaySelect TItem="PhoneStationLookup" TValue="int?" DataSource="StationSource"
@@ -153,7 +153,7 @@
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
                     <div class="phone-form-pair">
@@ -175,7 +175,7 @@
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
                     <div class="phone-form-pair">
@@ -191,9 +191,9 @@
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
-                        <span></span>
+                        <span class="phone-form-placeholder" aria-hidden="true"></span>
                     </div>
                     @if (_availability.ParallelCalls.IsVisible)
                     {
@@ -260,11 +260,11 @@
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
                     <div class="phone-form-pair">
-                        <span></span>
+                        <span class="phone-form-placeholder" aria-hidden="true"></span>
                         @if (_availability.DisplayedFrom.IsVisible)
                         {
                             <div>
@@ -280,7 +280,7 @@
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
                     <div class="phone-form-pair">
@@ -304,7 +304,7 @@
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
 

@@ -1745,7 +1745,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.HasUnresolvedComputerOperation, false },
         };
         await ShowDialogAsync<EquipmentComputerDialog>(
-            "Компьютер", parameters, new DialogOptionsEx { MaxWidth = MaxWidth.Medium, FullWidth = true },
+            "Компьютер", parameters, new DialogOptionsEx { MaxWidth = MaxWidth.Small, FullWidth = true },
             openingContext: opening, presence: opening.EquipmentId > 0 && expectedExisting
                 ? Service.CreateComputerPresence(opening.EquipmentId, openedDay, expectedModelId) : null,
             readFreshCancellationState: ReadComputerCancellationStateAsync, newCancellationRecord: !expectedExisting);
@@ -2256,7 +2256,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.Save, SaveSoftwareDraftAsync },
         };
         await ShowDialogAsync<EquipmentSoftwareDialog>("Установленное ПО", parameters,
-            new DialogOptionsEx { MaxWidth = MaxWidth.Medium, FullWidth = true },
+            new DialogOptionsEx { MaxWidth = MaxWidth.Small, FullWidth = true },
             draftKey: existing?.Id.ToString(),
             presence: _model.Id > 0 && existing is { Id: > 0 } ? Service.CreateSoftwarePresence(_model.Id, existing.Id) : null,
             readFreshCancellationState: ReadSoftwareCancellationStateAsync, newCancellationRecord: existing is null);
@@ -2332,7 +2332,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         };
         await ShowDialogAsync<EquipmentAccountingDialog>(
             "Бухгалтерский учёт", parameters,
-            new DialogOptionsEx { MaxWidth = MaxWidth.Medium, FullWidth = true },
+            new DialogOptionsEx { MaxWidth = MaxWidth.Small, FullWidth = true },
             existing?.Id.ToString(),
             presence: _model.Id > 0 && existing is { Id: > 0 } ? Service.CreateAccountingPresence(_model.Id, existing.Id) : null,
             readFreshCancellationState: ReadAccountingCancellationStateAsync, newCancellationRecord: existing is null);
@@ -3277,28 +3277,18 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             else
             {
                 await PersistDraftAsync();
-                if (IsCurrentSave(model, version))
-                {
-                    if (FindSqlException(ex) is { } sql)
-                        Errors.ReportOperationFailure("Оборудование не сохранено.", sql);
-                    else
-                        _validationMessage = ErrorDetails(ex);
-                }
+                if (IsCurrentSave(model, version) && FindSqlException(ex) is null)
+                    _validationMessage = ErrorDetails(ex);
             }
         }
-        catch (Microsoft.Data.SqlClient.SqlException ex)
+        catch (Microsoft.Data.SqlClient.SqlException)
         {
             if (!IsCurrentSave(model, version))
                 return;
             if (writeCommitted)
-            {
-                Errors.ReportOperationFailure("Оборудование сохранено, но последующее действие не выполнено. Повторяйте только обновление данных.", ex);
-            }
+                _warningMessage = "Оборудование сохранено, но последующее действие не выполнено. Повторяйте только обновление данных.";
             else
-            {
                 await PersistDraftAsync();
-                if (IsCurrentSave(model, version)) Errors.ReportOperationFailure("Оборудование не сохранено.", ex);
-            }
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)
         {

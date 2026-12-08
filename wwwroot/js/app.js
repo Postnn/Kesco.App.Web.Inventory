@@ -26,6 +26,34 @@ window.clayFocusElement = function (element) {
 };
 
 
+// MudEx keeps a dragged dialog at an absolute position. Clamp it after a viewport resize
+// so the scrollable body and the action bar stay inside the new viewport.
+let equipmentDialogResizeFrame = 0;
+function fitEquipmentDialogsInViewport() {
+    if (equipmentDialogResizeFrame) return;
+
+    equipmentDialogResizeFrame = requestAnimationFrame(() => {
+        equipmentDialogResizeFrame = 0;
+        const margin = 12;
+        for (const dialog of document.querySelectorAll(".mud-dialog.equipment-viewport-dialog")) {
+            const style = getComputedStyle(dialog);
+            if (style.position !== "absolute" && style.position !== "fixed") continue;
+            const rect = dialog.getBoundingClientRect();
+            const top = Math.max(margin, Math.min(rect.top, window.innerHeight - rect.height - margin));
+            const left = Math.max(margin, Math.min(rect.left, window.innerWidth - rect.width - margin));
+            if (top !== rect.top && Number.isFinite(parseFloat(style.top)))
+                dialog.style.top = (parseFloat(style.top) + top - rect.top) + "px";
+            if (left !== rect.left && Number.isFinite(parseFloat(style.left)))
+                dialog.style.left = (parseFloat(style.left) + left - rect.left) + "px";
+        }
+    });
+}
+window.addEventListener("resize", fitEquipmentDialogsInViewport);
+new MutationObserver(fitEquipmentDialogsInViewport).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-density"]
+});
+
 // Обновление родительского списка и закрытие legacy-совместимого popup формы модели.
 window.clayModelEquipmentForm = {
     focusPartNumber(container) {
