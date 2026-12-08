@@ -18,7 +18,13 @@
 }
 @if (_message is not null)
 {
-    <MudAlert Severity="Severity.Warning" Class="mb-2">@_message</MudAlert>
+    <MudAlert Severity="@(_message == _failureMessage ? Severity.Error : Severity.Warning)" Class="mb-2">
+        @_message
+        @if (_initialLoadFailed)
+        {
+            <MudButton OnClick="ResetContext">Повторить загрузку</MudButton>
+        }
+    </MudAlert>
 }
 @if (_treeRefreshError is not null)
 {
@@ -89,10 +95,10 @@
 }
 @if (ReturnMode == "2" && _treeOptions is not null)
 {
-    <MudButton Disabled="@_returning" OnClick="ReturnMultipleAsync">Сохранить</MudButton>
+    <MudButton Disabled="@(_returning || _changingSelection)" OnClick="ReturnMultipleAsync">Сохранить</MudButton>
 }
 @if (ReturnMode is "1" or "2")
 {
-    <MudButton OnClick="CloseAsync">Отмена</MudButton>
+    <MudButton Disabled="@(_returning || _changingSelection)" OnClick="CloseAsync">Отмена</MudButton>
 }
 </div>

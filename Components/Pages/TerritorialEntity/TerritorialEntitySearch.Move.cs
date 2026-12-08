@@ -10,7 +10,8 @@ public partial class TerritorialEntitySearch
 
     private async Task<bool> ReparentNodeAsync(ClayTreeNode source, ClayTreeNode? target)
     {
-        if (_moving || CurrentUser is not { } actor || _total.HasValue)
+        if (_moving || CurrentUser is not { } actor || _total.HasValue || ReturnMode is not null ||
+            _treeOptions?.EnableDragDrop != true)
             return false;
 
         _moving = true;
@@ -27,7 +28,7 @@ public partial class TerritorialEntitySearch
             if (!IsCurrent(generation)) return false;
             if (currentEmployee?.Id != actor.Id)
             {
-                _message = "Сотрудник для переноса не подтверждён. Запись не начата.";
+                ShowFailure("Сотрудник для переноса не подтверждён. Запись не начата.");
                 return false;
             }
 
@@ -39,15 +40,14 @@ public partial class TerritorialEntitySearch
             }
             return true;
         }
-        catch (Exception error) when (IsCurrent(generation) && error is TerritorialEntityRuleException or UnauthorizedAccessException)
+        catch (Exception error) when (error is TerritorialEntityRuleException or UnauthorizedAccessException)
         {
-            _message = error.Message;
+            if (IsCurrent(generation)) ShowFailure(error.Message);
             return false;
         }
-        catch (Exception error) when (IsCurrent(generation) &&
-            error is Microsoft.Data.SqlClient.SqlException or IOException or TimeoutException or OverflowException)
+        catch (Exception error) when (error is Microsoft.Data.SqlClient.SqlException or IOException or TimeoutException or OverflowException)
         {
-            _message = "Не удалось перенести территорию. Обновите дерево и повторите операцию.";
+            if (IsCurrent(generation)) ShowFailure("Не удалось перенести территорию. Обновите дерево перед повторной попыткой.");
             return false;
         }
         finally
