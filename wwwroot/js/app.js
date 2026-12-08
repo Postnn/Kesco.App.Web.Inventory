@@ -28,6 +28,10 @@ window.clayFocusElement = function (element) {
 
 // Обновление родительского списка и закрытие legacy-совместимого popup формы модели.
 window.clayModelEquipmentForm = {
+    focusPartNumber(container) {
+        container?.querySelector("input:not(:disabled):not([readonly])")?.focus();
+    },
+
     refreshOpener() {
         try {
             if (!window.opener || window.opener.closed) return;
