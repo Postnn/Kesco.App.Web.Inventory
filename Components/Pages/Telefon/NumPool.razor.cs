@@ -2,6 +2,7 @@ using Clayzor.Lib.Web.Controls.Components.Presence;
 using System.Globalization;
 using System.Text.Json;
 using Clayzor.Lib.Entities.Inventory;
+using Clayzor.Lib.Web.Controls.Components;
 using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Components.Select;
 using Clayzor.Lib.Web.Controls.Services;
@@ -11,6 +12,8 @@ using Kesco.App.Web.Inventory.Components.Pages.TerritorialEntity;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Telefon;
 
@@ -30,6 +33,7 @@ public partial class NumPool
     private NumPoolSnapshot? _saved;
     private NumPoolAccess _access = new(false, false, false, false);
     private bool _deleted;
+    private string? _writeFailureMessage;
 
     [SupplyParameterFromQuery(Name = "id")] public string? Id { get; set; }
     [Inject] private ClayFormWindowService Windows { get; set; } = null!;
@@ -64,6 +68,8 @@ public partial class NumPool
         !_deleted && _saved is null && CanReadMissingDraft && (_access.CanUpdate || _access.CanDelete);
     protected override bool UsesRamDraft => true;
     protected override bool SupportsEditorCancellation => CanRegisterDraft;
+    /// <inheritdoc />
+    protected override string FreshEditorObject => "актуальный номер ТфОП";
 
     protected override IReadOnlyList<DraftMergeField> MergeFields =>
     [
@@ -148,6 +154,7 @@ public partial class NumPool
     {
         _saved = null;
         _deleted = false;
+        _writeFailureMessage = null;
         if (!_access.CanRead) { Message = "Нет доступа к справочнику номеров ТфОП."; return null; }
         routeToken.ThrowIfCancellationRequested();
         if (Id is { } number)
@@ -173,8 +180,13 @@ public partial class NumPool
         _incomingFor.ReadOnly = _incomingTo.ReadOnly = _control.ReadOnly = _notes.ReadOnly = !Editable;
     }
 
-    private Task ChangeHeaderAsync(NumPoolHeader header) => Draft is { } draft
-        ? UpdateDraftAsync(draft with { Data = draft.Data with { Header = header } }) : Task.CompletedTask;
+    private Task ChangeHeaderAsync(NumPoolHeader header)
+    {
+        if (DraftInputSuppressed || !Editable || Draft is not { } draft || draft.Data.Header == header)
+            return Task.CompletedTask;
+        if (Validation.Count > 0) Validation = NumPoolData.Validate(header);
+        return UpdateDraftAsync(draft with { Data = draft.Data with { Header = header } });
+    }
 
     private Task ChangePrivateAsync(bool value) => Draft is { } draft
         ? UpdateDraftAsync(draft with { EmployeePrivate = value }) : Task.CompletedTask;
@@ -203,7 +215,7 @@ public partial class NumPool
         var generation = EditorGeneration;
         var original = _saved;
         NumPoolSnapshot? saved = null;
-        if (!await ExecuteWriteAsync("numpool.save", async principal =>
+        if (!await ExecuteNumPoolWriteAsync("numpool.save", async principal =>
             saved = await NumPoolData.SaveAsync(Db, principal, original, draft.Data, Lifetime)) ||
             generation != EditorGeneration || saved is null) return;
 
@@ -227,11 +239,13 @@ public partial class NumPool
     private async Task DeleteAsync()
     {
         if (!CanCommit || !CanDelete || _saved is not { } original ||
-            Draft is not { } submitted ||
-            !await ConfirmAsync("Удаление", $"Удалить номер ТфОП: {original.Header.Number}?")) return;
-        if (!ReferenceEquals(Draft, submitted) || !ReferenceEquals(_saved, original)) return;
+            Draft is not { } submitted || CurrentUser is not { } actor) return;
         var generation = EditorGeneration;
-        if (!await ExecuteWriteAsync("numpool.delete", principal =>
+        if (!await ConfirmDeleteAsync(original.Header.Number) ||
+            generation != EditorGeneration || CurrentUser?.Id != actor.Id ||
+            !CanDelete || !ReferenceEquals(Draft, submitted) || !ReferenceEquals(_saved, original)) return;
+        Validation = [];
+        if (!await ExecuteNumPoolWriteAsync("numpool.delete", principal =>
             NumPoolData.DeleteAsync(Db, principal, original, Lifetime)) || generation != EditorGeneration) return;
         _deleted = true;
         _saved = null;
@@ -247,6 +261,40 @@ public partial class NumPool
             if (generation == EditorGeneration && !await HasLaterNumPoolInputAsync(accepted))
                 await FinishAsync();
         });
+    }
+
+    private async Task<bool> ConfirmDeleteAsync(string number)
+    {
+        const string title = "Внимание!";
+        var parameters = new DialogParameters<ConfirmDialog>
+        {
+            { dialog => dialog.Title, title },
+            { dialog => dialog.Message, $"Вы уверены, что хотите удалить Номер ТфОП: {number}?" },
+            { dialog => dialog.ConfirmText, "Да" },
+            { dialog => dialog.CancelText, "Нет" },
+        };
+        var dialog = await Dialogs.ShowExAsync<ConfirmDialog>(title, parameters,
+            new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, BackdropClick = false, CloseOnEscapeKey = true });
+        return await dialog.Result is { Canceled: false };
+    }
+
+    private async Task<bool> ExecuteNumPoolWriteAsync(string operation, Func<string?, Task> write)
+    {
+        var generation = EditorGeneration;
+        _writeFailureMessage = null;
+        var failed = false;
+        var result = await ExecuteWriteAsync(operation, async principal =>
+        {
+            try { await write(principal); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failed = true;
+                throw;
+            }
+        });
+        if (!result && failed && generation == EditorGeneration)
+            _writeFailureMessage = Message;
+        return result;
     }
 
     private Task RefreshNumPoolAsync() => RefreshAsync();

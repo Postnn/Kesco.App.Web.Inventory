@@ -25,10 +25,19 @@
         </ClayToolbar>
     </Toolbar>
     <ChildContent>
-        @if (Message is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@Message</MudAlert> }
+        @if (Message is not null)
+        {
+            <MudAlert Severity="@(Message == _writeFailureMessage ? Severity.Error : Severity.Warning)" Class="mb-2">@Message</MudAlert>
+        }
         @if (Validation.Count > 0)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2"><ul>@foreach (var error in Validation) { <li>@error</li> }</ul></MudAlert>
+            <MudAlert Severity="Severity.Error" Class="mb-2">
+                <strong>Неверно заполнены поля</strong>
+                <ul>
+                    @foreach (var error in Validation) { <li>@error</li> }
+                </ul>
+                <div>Запись не может быть сохранена.</div>
+            </MudAlert>
         }
         @if (Draft is { } draft)
         {
