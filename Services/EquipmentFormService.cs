@@ -103,7 +103,6 @@ public partial class EquipmentFormService
         Add(SQLQueries.SELECT_ID_ConnectedWorkNet);
         if (request.IncludeNetworkName && !string.IsNullOrWhiteSpace(request.NetworkName))
             Add(SQLQueries.SELECT_NAME_vwЛокальнаяСеть);
-        if (request.IncludeNetworkName) Add(SQLQueries.SELECT_ОборудованиеСетевыеИмена);
 
         var parameters = new
         {
@@ -156,8 +155,6 @@ public partial class EquipmentFormService
             result.NetworkAttachmentCount = await reader.ReadFirstOrDefaultAsync<int>();
             if (request.IncludeNetworkName && !string.IsNullOrWhiteSpace(request.NetworkName))
                 result.NetworkPorts = (await reader.ReadAsync<EquipmentNetworkPortLink>()).ToList();
-            if (request.IncludeNetworkName)
-                result.NetworkNameHistory = (await reader.ReadAsync<EquipmentNetworkNameHistory>()).ToList();
             return result;
         });
     }
@@ -891,9 +888,10 @@ public partial class EquipmentFormService
         await Employee.HasRoleAsync(_db, await GetWindowsPrincipalAsync(), (Роли)roleId, personId);
 
     /// <summary>Загружает историю сетевых имён от новых записей к старым.</summary>
-    public virtual async Task<IReadOnlyList<EquipmentNetworkNameHistory>> GetNetworkNameHistoryAsync(int equipmentId) =>
+    public virtual async Task<IReadOnlyList<EquipmentNetworkNameHistory>> GetNetworkNameHistoryAsync(
+        int equipmentId, CancellationToken cancellationToken = default) =>
         (await _db.QueryRequiredAsync<EquipmentNetworkNameHistory>(
-            SQLQueries.SELECT_ОборудованиеСетевыеИмена, new { EquipmentId = equipmentId })).ToList();
+            SQLQueries.SELECT_ОборудованиеСетевыеИмена, new { EquipmentId = equipmentId }, cancellationToken)).ToList();
 
     /// <summary>Загружает историю дневных конфигураций компьютера.</summary>
     public virtual async Task<IReadOnlyList<EquipmentComputerSnapshot>> GetComputerHistoryAsync(int equipmentId)

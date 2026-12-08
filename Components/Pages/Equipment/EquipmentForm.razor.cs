@@ -106,7 +106,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private readonly ClayToolbarButtonOptions _reconcileAtsOptions = new() { Text = "Сверить ATS без повтора", Title = "Проверить результат ATS только чтением" };
     private int _networkAttachmentCount;
     private int _networkVersion;
-    private IReadOnlyList<EquipmentNetworkNameHistory> _networkNameHistory = [];
     private IReadOnlyList<EquipmentNetworkPortLink> _networkPorts = [];
 
     private MudForm? _form;
@@ -618,7 +617,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             var lastInventory = details.LastInventory;
             var networkAttachmentCount = details.NetworkAttachmentCount;
             var networkPorts = details.NetworkPorts;
-            var networkNameHistory = details.NetworkNameHistory;
             DateTime? localWriteOff = null;
             if (model.WriteOffAtUtc is not null)
             {
@@ -628,7 +626,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                     return;
             }
             var localDates = await LoadLocalDatesAsync(GetDisplayDates(
-                locations, responsibles, simCards, networkNameHistory, lastInventory,
+                locations, responsibles, simCards, lastInventory,
                 phones, computerHistory, simServices, licenses, softwareInstallations, accounting));
             if (!IsCurrent(version, id))
                 return;
@@ -672,7 +670,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             _lastInventory = lastInventory;
             _networkAttachmentCount = networkAttachmentCount;
             _networkPorts = networkPorts;
-            _networkNameHistory = networkNameHistory;
             _phoneToAdd = null;
             _phoneVersion++;
             _confirmedOwnerId = model.OwnerId;
@@ -2585,12 +2582,17 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task OpenNetworkNameHistoryAsync()
     {
-        if (_model is null || !ShowNetworkName)
+        if (_model is not { Id: > 0 } model || !ShowNetworkName || !_loaded || _saving)
             return;
+
+        var equipmentId = model.Id;
+        var version = _operationVersion;
         var parameters = new DialogParameters<EquipmentNetworkNameHistoryDialog>
         {
-            { dialog => dialog.Items, _networkNameHistory },
-            { dialog => dialog.FormatDate, utc => FormatDisplayDate(utc, true) },
+            { dialog => dialog.ReadItems, (CancellationToken token) => Service.GetNetworkNameHistoryAsync(equipmentId, token) },
+            { dialog => dialog.IsCurrent, () => IsCurrent(version, equipmentId) && ShowNetworkName },
+            { dialog => dialog.GetLocalDates, LoadLocalDatesAsync },
+            { dialog => dialog.EmployeeLink, (EquipmentNetworkNameHistory row) => EmployeeLink(row.ChangedById, row.ChangedByName) },
         };
         await DialogService.ShowExAsync<EquipmentNetworkNameHistoryDialog>(
             "История сетевых имён", parameters,
@@ -2937,7 +2939,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var operationVersion = _operationVersion;
         var equipmentId = _model?.Id;
         var localDates = await LoadLocalDatesAsync(GetDisplayDates(
-            _locations, _responsibles, _simCards, _networkNameHistory, _lastInventory,
+            _locations, _responsibles, _simCards, _lastInventory,
             _phones, _computerHistory, _simServices, _licenses, _softwareInstallations, _accounting));
         if (_disposed || operationVersion != _operationVersion ||
             equipmentId is not null && _model?.Id != equipmentId)
@@ -2951,7 +2953,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         IEnumerable<EquipmentLocationPeriod> locations,
         IEnumerable<EquipmentResponsiblePeriod> responsibles,
         IEnumerable<EquipmentSimCard> simCards,
-        IEnumerable<EquipmentNetworkNameHistory> networkNameHistory,
         EquipmentActualInventory? lastInventory,
         IEnumerable<EquipmentPhoneLink> phones,
         IEnumerable<EquipmentComputerSnapshot> computerHistory,
@@ -2962,7 +2963,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         locations.SelectMany(item => new[] { item.FromUtc, item.ChangedAtUtc })
             .Concat(responsibles.SelectMany(item => new[] { item.FromUtc, item.ToUtc ?? default, item.ChangedAtUtc }))
             .Concat(simCards.SelectMany(item => new[] { item.ActivatedAtUtc, item.ChangedAt }))
-            .Concat(networkNameHistory.Select(item => item.ChangedAtUtc))
             .Concat(lastInventory is null ? Array.Empty<DateTime>() : new[] { lastInventory.CheckedAt, lastInventory.ChangedAt })
             .Concat(phones.Select(item => item.ChangedAt))
             .Concat(computerHistory.Select(item => item.ChangedAt))
