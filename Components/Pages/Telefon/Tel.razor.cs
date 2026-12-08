@@ -125,6 +125,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
     private (int Id, int CopyId) _loadedKey = (-1, -1);
     private string? _validationMessage;
     private string? _warningMessage;
+    private string? _informationMessage;
     private string? _loadError;
     private string _parallelQuickNumber = string.Empty;
 
@@ -231,6 +232,8 @@ public partial class Tel : IDisposable, IAsyncDisposable
             await ApplyTelRawAsync();
         else
             await PersistTelInputAsync();
+        await FocusPhoneValidationAsync();
+        await RefreshPhoneNotificationsAsync();
     }
 
     private async Task LoadCurrentAsync(int id, int copyId, bool preservePending = false)
@@ -247,7 +250,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         if (!preservePending)
         {
             _validationMessage = null;
-            _warningMessage = null;
+            _warningMessage = _informationMessage = null;
             _pendingOperations = [];
         }
         StateHasChanged();
@@ -353,13 +356,17 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private async Task ConfirmNumberChangeAsync(string number)
     {
-        if (!await ConfirmAsync("Изменение номера", "При изменении номера список параллельных вызовов будет очищен. Продолжить?"))
+        if (_model is not { } model) return;
+        var version = _operationVersion;
+        var accepted = await ConfirmAsync("Изменение номера", "При изменении телефонного номера список номеров параллельных вызовов будет очищен. Продолжить?");
+        if (!IsCurrent(version) || !ReferenceEquals(_model, model)) return;
+        if (!accepted)
         {
-            _model!.Number = _lastNumber;
+            model.Number = _lastNumber;
             return;
         }
         _relations.ParallelCalls.Clear();
-        _model!.Number = number;
+        model.Number = number;
         _lastNumber = number;
         RecalculateFullNumber();
         UpdateDependentState();
@@ -372,18 +379,21 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private async Task OnTypeChangedAsync(PhoneTypeLookup? type)
     {
-        if (_model is null || type?.Id == _selectedType?.Id) return;
+        if (_model is not { } model || type?.Id == _selectedType?.Id) return;
+        var version = _operationVersion;
         var previousType = _selectedType;
         var previousId = _selectedType?.Id;
-        if (_relations.Equipment.Count > 0 &&
-            !await ConfirmAsync("Изменение типа", "Оборудование другого типа будет удалено из черновика. Продолжить?"))
+        var accepted = _relations.Equipment.Count == 0 ||
+            await ConfirmAsync("Изменение типа", "У телефонного номера есть оборудование. При изменении типа телефонного номера список оборудования будет очищен. Продолжить?");
+        if (!IsCurrent(version) || !ReferenceEquals(_model, model)) return;
+        if (!accepted)
         {
             _selectedType = previousType;
-            _model.PhoneTypeId = previousId;
+            model.PhoneTypeId = previousId;
             return;
         }
         _selectedType = type;
-        _model.PhoneTypeId = type?.Id;
+        model.PhoneTypeId = type?.Id;
         _relations.Equipment.RemoveAll(item => item.PhoneTypeId != type?.Id);
         _model.ServicesKind = PhoneTypeChoiceRules.ResolveServices(type?.Id, _servicesUserChoice);
         _model.ViewInDirectory = PhoneTypeChoiceRules.ResolveDirectory(type?.Id, _directoryUserChoice, Id <= 0 && CopyId <= 0);
@@ -399,18 +409,21 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private async Task OnStationChangedAsync(PhoneStationLookup? station)
     {
-        if (_model is null || station?.Id == _selectedStation?.Id) return;
+        if (_model is not { } model || station?.Id == _selectedStation?.Id) return;
+        var version = _operationVersion;
         var previousStation = _selectedStation;
         var previousId = _selectedStation?.Id;
-        if (_relations.GroupMembers.Count > 0 &&
-            !await ConfirmAsync("Изменение станции", "Список членов PBX-группы будет очищен. Продолжить?"))
+        var accepted = _relations.GroupMembers.Count == 0 ||
+            await ConfirmAsync("Изменение станции", "В PBX группе есть номера. При изменении телефонной станции PBX группа будет очищена. Продолжить?");
+        if (!IsCurrent(version) || !ReferenceEquals(_model, model)) return;
+        if (!accepted)
         {
             _selectedStation = previousStation;
-            _model.StationId = previousId;
+            model.StationId = previousId;
             return;
         }
         _selectedStation = station;
-        _model.StationId = station?.Id;
+        model.StationId = station?.Id;
         _relations.GroupMembers.Clear();
         _equipmentSelectVersion++;
         _socketSelectVersion++;
@@ -421,14 +434,25 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private async Task RefreshCapabilitiesAsync()
     {
-        if (_model is null) return;
+        if (_model is not { } model) return;
+        const string failure = "Не удалось получить доступные порты и настройки телефонной станции.";
         var version = ++_operationVersion;
-        var stationId = _model.StationId;
-        var typeId = _model.PhoneTypeId;
-        var capabilities = await Service.GetCapabilitiesAsync(stationId, typeId, _model.Id);
-        if (!IsCurrent(version) || _model.StationId != stationId || _model.PhoneTypeId != typeId) return;
-        _capabilities = capabilities;
-        UpdateDependentState();
+        var stationId = model.StationId;
+        var typeId = model.PhoneTypeId;
+        bool Current() => IsCurrent(version) && ReferenceEquals(model, _model) &&
+            model.StationId == stationId && model.PhoneTypeId == typeId;
+        try
+        {
+            var capabilities = await Service.GetCapabilitiesAsync(stationId, typeId, model.Id);
+            if (!Current()) return;
+            _capabilities = capabilities;
+            if (_validationMessage == failure) _validationMessage = null;
+            UpdateDependentState();
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or TimeoutException)
+        {
+            if (Current()) _validationMessage = failure;
+        }
     }
 
     private void OnEmployeeIdChanged(int? id)
@@ -468,17 +492,26 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private async Task RefreshAutomaticAtsDescriptionAsync(bool force = false)
     {
-        if (_model?.EmployeeId is null) return;
+        if (_model is not { EmployeeId: { } employeeId } model) return;
+        const string failure = "Не удалось заполнить описание АТС. Введённое описание сохранено.";
         var version = ++_atsVersion;
         var editVersion = _atsEditVersion;
-        var employeeId = _model.EmployeeId.Value;
-        var stationId = _model.StationId;
-        if (!force && !string.IsNullOrEmpty(_model.AtsDescription) && _model.AtsDescription != _lastAutoAtsDescription) return;
-        var description = await Service.GetAtsDescriptionAsync(employeeId, _selectedStation?.AtsDescriptionCapital == true);
-        if (_disposed || version != _atsVersion || editVersion != _atsEditVersion ||
-            _model?.EmployeeId != employeeId || _model.StationId != stationId) return;
-        _model.AtsDescription = description;
-        _lastAutoAtsDescription = description;
+        var stationId = model.StationId;
+        if (!force && !string.IsNullOrEmpty(model.AtsDescription) && model.AtsDescription != _lastAutoAtsDescription) return;
+        bool Current() => !_disposed && ReferenceEquals(model, _model) && version == _atsVersion &&
+            editVersion == _atsEditVersion && model.EmployeeId == employeeId && model.StationId == stationId;
+        try
+        {
+            var description = await Service.GetAtsDescriptionAsync(employeeId, _selectedStation?.AtsDescriptionCapital == true);
+            if (!Current()) return;
+            model.AtsDescription = description;
+            _lastAutoAtsDescription = description;
+            if (_validationMessage == failure) _validationMessage = null;
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or TimeoutException)
+        {
+            if (Current()) _validationMessage = failure;
+        }
     }
 
     private async Task FillAtsDescriptionAsync() => await RefreshAutomaticAtsDescriptionAsync(force: true);
@@ -862,7 +895,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var dispatched = false;
         _saving = true;
         _validationMessage = null;
-        _warningMessage = null;
+        _warningMessage = _informationMessage = null;
         StateHasChanged();
         await Task.Delay(100);
         try
@@ -886,7 +919,13 @@ public partial class Tel : IDisposable, IAsyncDisposable
             if (_form is not null)
             {
                 await _form.ValidateAsync();
-                if (!IsCurrent(version) || !_form.IsValid) return;
+                if (!IsCurrent(version)) return;
+                if (!_form.IsValid)
+                {
+                    ShowIssues(PhoneFormValidator.Validate(BuildSaveRequest(normalizeIncompatible: true, businessDay)));
+                    if (_phoneFocusRequest is null) RequestPhoneValidationFocus(string.Empty);
+                    return;
+                }
             }
             var submitted = CurrentTelInputFingerprint();
             var request = BuildSaveRequest(normalizeIncompatible: true, businessDay);
@@ -940,6 +979,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
                 return;
             }
 
+            if (IsCurrent(version)) ShowIssues(result.Issues);
             _telProgress = _telProgress! with { SqlConfirmed = true, PhoneId = result.PhoneId };
             await SaveTelProgressAsync(_telProgress! with
             {
@@ -1073,8 +1113,13 @@ public partial class Tel : IDisposable, IAsyncDisposable
 
     private void ShowIssues(IReadOnlyList<PhoneValidationIssue> issues)
     {
-        _validationMessage = string.Join(" ", issues.Where(item => item.Severity == PhoneValidationSeverity.Blocking).Select(item => item.Message));
-        _warningMessage = string.Join(" ", issues.Where(item => item.Severity != PhoneValidationSeverity.Blocking).Select(item => item.Message));
+        _phoneSubmission = _model is { } model ? (model, CurrentTelInputFingerprint(), issues) : null;
+        var errors = issues.Where(item => item.Severity == PhoneValidationSeverity.Blocking).Select(item => item.Message).ToArray();
+        _validationMessage = errors.Length > 0 ? string.Join(" ", errors) + " Запись не может быть сохранена." : null;
+        _warningMessage = string.Join(" ", issues.Where(item => item.Severity == PhoneValidationSeverity.WarningAllowed).Select(item => item.Message));
+        _informationMessage = string.Join(" ", issues.Where(item => item.Severity == PhoneValidationSeverity.Info).Select(item => item.Message));
+        if (issues.FirstOrDefault(item => item.Severity == PhoneValidationSeverity.Blocking) is { } first)
+            RequestPhoneValidationFocus(first.Field);
     }
 
     private async Task DeleteAsync()
@@ -1093,7 +1138,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var dispatched = false;
         _saving = true;
         _validationMessage = null;
-        _warningMessage = null;
+        _warningMessage = _informationMessage = null;
         try
         {
             var phoneId = _model.Id;

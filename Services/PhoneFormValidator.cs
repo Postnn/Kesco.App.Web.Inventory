@@ -20,16 +20,16 @@ public static partial class PhoneFormValidator
         ValidateOptionalNumber(issues, "AutoDialNumber", "Номер автонабора", phone.AutoDialNumber);
         if (phone.Connected.Length > 100) Add(issues, "Connected", "Поле «Подключено» не может превышать 100 символов.");
         if (phone.AtsDescription.Length > 100) Add(issues, "AtsDescription", "Описание АТС не может превышать 100 символов.");
-        if (RussianRegex().IsMatch(phone.AtsDescription)) Add(issues, "AtsDescription", "Описание АТС не должно содержать кириллицу.");
+        if (RussianRegex().IsMatch(phone.AtsDescription)) Add(issues, "AtsDescription", "Описание АТС не может содержать русские символы");
         if (string.IsNullOrWhiteSpace(phone.AtsDescription) && phone.DrivenById is null &&
             (string.IsNullOrWhiteSpace(phone.Connected) || !phone.Connected.StartsWith('№')))
-            Add(issues, "AtsDescription", "Укажите описание АТС.");
+            Add(issues, "AtsDescription", "Необходимо указать Описание АТС");
         if (phone.EmployeeId is null && string.IsNullOrWhiteSpace(phone.Connected))
             Add(issues, "EmployeeId", "Заполните сотрудника или поле «Подключено».");
-        if (phone.PickupGroup.Length > 20) Add(issues, "PickupGroup", "Группа перехвата не может превышать 20 символов.");
+        if (phone.PickupGroup.Length > 20) Add(issues, "PickupGroup", "Значение поля превышает разрешенную длину 20 символов");
         if (phone.StationId is not null && !string.IsNullOrEmpty(phone.PickupGroup) &&
             !request.AvailablePickupGroups.Contains(phone.PickupGroup, StringComparer.Ordinal))
-            Add(issues, "PickupGroup", "Выбранная группа перехвата недоступна на этой станции.");
+            Add(issues, "PickupGroup", "Указанное значение отсутствует в списке возможных");
         if (phone.Notes.Length > 300) Add(issues, "Notes", "Примечания не могут превышать 300 символов.");
         if (phone.ReturnDate?.Date < request.Today.Date) Add(issues, "ReturnDate", "Срок возврата не может быть в прошлом.");
         if (phone.ServicesKind is not (0 or 1 or 3 or 4 or 5)) Add(issues, "ServicesKind", "Выберите допустимый вид услуг связи.");
@@ -42,17 +42,17 @@ public static partial class PhoneFormValidator
             if (call.DelayBeforeCall is < 0 or > 255 || call.DelayTooQuickResponse is < 0 or > 255)
                 Add(issues, "ParallelCalls", "Задержки должны быть целыми числами от 0 до 255.");
             if (string.Equals(call.CallNumber, phone.Number, StringComparison.Ordinal))
-                Add(issues, "ParallelCalls", "Номер параллельного вызова не должен совпадать с текущим номером.");
-            if (!numbers.Add(call.CallNumber)) Add(issues, "ParallelCalls", $"Номер «{call.CallNumber}» добавлен повторно.");
+                Add(issues, "ParallelCalls", "Телефонный номер не может выполнять параллельный вызов на самого себя");
+            if (!numbers.Add(call.CallNumber)) Add(issues, "ParallelCalls", $"Номер телефона уже присутствует в списке: {call.CallNumber}");
         }
         if (request.Relations.ParallelCalls.Count > 0 && phone.ViewInDirectory == 0)
-            Add(issues, "ViewInDirectory", "При наличии параллельных вызовов номер должен отображаться в справочнике.");
+            Add(issues, "ViewInDirectory", "В группе параллельного вызова существуют другие телефонные номера. Отображение в справочнике обязательно");
 
         var equipment = new HashSet<int>();
         foreach (var link in request.Relations.Equipment)
         {
             if (!equipment.Add(link.EquipmentId)) Add(issues, "Equipment", $"Оборудование #{link.EquipmentId} добавлено повторно: это запрещено первичным ключом таблицы.");
-            if (link.ReturnDate?.Date < request.Today.Date) Add(issues, "Equipment", "Срок возврата оборудования не может быть в прошлом.");
+            if (link.ReturnDate?.Date < request.Today.Date) Add(issues, "Equipment", "Срок возврата не может быть меньше текущей даты");
             if (link.Notes.Length > 300) Add(issues, "Equipment", "Примечание связи оборудования не может превышать 300 символов.");
         }
         var members = new HashSet<int>();
@@ -73,9 +73,9 @@ public static partial class PhoneFormValidator
         if (call.DelayBeforeCall is < 0 or > 255 || call.DelayTooQuickResponse is < 0 or > 255)
             Add(issues, "ParallelCalls", "Задержки должны быть целыми числами от 0 до 255.");
         if (string.Equals(call.CallNumber, currentNumber, StringComparison.Ordinal))
-            Add(issues, "ParallelCalls", "Номер параллельного вызова не должен совпадать с текущим номером.");
+            Add(issues, "ParallelCalls", "Телефонный номер не может выполнять параллельный вызов на самого себя");
         if (otherNumbers.Contains(call.CallNumber, StringComparer.Ordinal))
-            Add(issues, "ParallelCalls", $"Номер «{call.CallNumber}» добавлен повторно.");
+            Add(issues, "ParallelCalls", $"Номер телефона уже присутствует в списке: {call.CallNumber}");
         return issues.Select(item => item.Message).ToList();
     }
 

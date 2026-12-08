@@ -251,46 +251,46 @@ public partial class PhoneFormService
         {
             using var reader = await connection.QueryMultipleAsync(string.Join("\n", statements), parameters);
             if (await reader.ReadFirstOrDefaultAsync<int>() == 0)
-                issues.Add(new PhoneValidationIssue("PhoneTypeId", "Выбранный тип номера недоступен на этой станции."));
+                issues.Add(new PhoneValidationIssue("PhoneTypeId", "Тип телефонного номера не доступен на выбранной телефонной станции"));
             var duplicateId = await reader.ReadFirstOrDefaultAsync<int?>();
             if (duplicateId is not null)
                 issues.Add(new PhoneValidationIssue("Number", $"Номер уже используется на станции (запись #{duplicateId})."));
             var hasPorts = await reader.ReadFirstOrDefaultAsync<int>() != 0;
             var portAvailable = await reader.ReadFirstOrDefaultAsync<int>() != 0;
             if (hasPorts && string.IsNullOrEmpty(phone.AtsPort))
-                issues.Add(new PhoneValidationIssue("AtsPort", "Выберите порт АТС."));
+                issues.Add(new PhoneValidationIssue("AtsPort", "Необходимо указать ПортАТС"));
             if (hasPorts && !string.IsNullOrEmpty(phone.AtsPort) && !portAvailable)
-                issues.Add(new PhoneValidationIssue("AtsPort", "Выбранный порт занят или недоступен для текущих типа и станции."));
+                issues.Add(new PhoneValidationIssue("AtsPort", "Указанное значение отсутствует в списке возможных"));
             if (phone.DrivenById is null && phone.DisplayedFromId is null &&
                 await reader.ReadFirstOrDefaultAsync<int>() > 0)
-                issues.Add(new PhoneValidationIssue("Number", "Полный номер уже используется."));
+                issues.Add(new PhoneValidationIssue("Number", "Дублирование полных номеров"));
             if (await reader.ReadFirstOrDefaultAsync<int>() > 0)
-                issues.Add(new PhoneValidationIssue("Number", "Полный номер пересекается по префиксу с другим номером."));
+                issues.Add(new PhoneValidationIssue("Number", "Недопустимое пересечение полных номеров"));
             if (phone.DrivenById is not null || phone.DisplayedFromId is not null)
             {
                 if (await reader.ReadFirstOrDefaultAsync<int>() > 0)
                     issues.Add(new PhoneValidationIssue("DrivenById", "Зависимые номера содержат ссылку на себя, цикл или другую станцию."));
             }
             if (phone.PhoneTypeId == (int)ТипыТелефонныхНомеров.ГруппаИлиФиктивный && phone.EmployeeId is not null && await reader.ReadFirstOrDefaultAsync<int>() == 0)
-                issues.Add(new PhoneValidationIssue("EmployeeId", "Для PBX-группы выберите сотрудника, являющегося группой посменной работы.", PhoneValidationSeverity.WarningAllowed));
+                issues.Add(new PhoneValidationIssue("EmployeeId", "Для типа телефонного номера «PBX группа / Фиктивный» сотрудник, если указан, должен входить в группу посменной работы", PhoneValidationSeverity.WarningAllowed));
             if (phone.PhoneTypeId == (int)ТипыТелефонныхНомеров.Короткий_номер_мобильного && phone.CustomerId is not null && !string.IsNullOrEmpty(phone.QuickCall))
             {
                 var customers = (await reader.ReadAsync<string>()).ToList();
                 if (customers.Count > 0)
-                    issues.Add(new PhoneValidationIssue("CustomerId", "Заказчик не соответствует договору связи: " + string.Join(", ", customers), PhoneValidationSeverity.WarningAllowed));
+                    issues.Add(new PhoneValidationIssue("CustomerId", "Компания заказчик не соответствует заказчику в договоре связи: " + string.Join(", ", customers), PhoneValidationSeverity.WarningAllowed));
             }
             if (phone.CustomerId is not null)
             {
                 var customers = (await reader.ReadAsync<(int КодЛица, string Кличка)>()).ToList();
                 if (customers.Count > 0)
-                    issues.Add(new PhoneValidationIssue("CustomerId", "На расположении станции есть другие допустимые заказчики: " + string.Join(", ", customers.Select(item => item.Кличка)), PhoneValidationSeverity.WarningAllowed));
+                    issues.Add(new PhoneValidationIssue("CustomerId", "На расположении телефонной станции отсутствует компания заказчик. Допустимые компании: " + string.Join(", ", customers.Select(item => item.Кличка)), PhoneValidationSeverity.WarningAllowed));
             }
             if (phone.EmployeeId is not null)
             {
                 var employers = (await reader.ReadAsync<(int КодЛица, string Работодатель)>()).ToList();
                 if (employers.Count > 0 && phone.CustomerId is not null && employers.All(item => item.КодЛица != phone.CustomerId.Value))
                     issues.Add(new PhoneValidationIssue("CustomerId",
-                        "Заказчик не соответствует работодателю сотрудника: " + string.Join(", ", employers.Select(item => item.Работодатель)),
+                        "Компания заказчик не соответствует ни одному работодателю сотрудника: " + string.Join(", ", employers.Select(item => item.Работодатель)),
                         PhoneValidationSeverity.WarningAllowed));
             }
             if (!string.IsNullOrEmpty(phone.QuickCall))
@@ -298,12 +298,12 @@ public partial class PhoneFormService
                 var employees = (await reader.ReadAsync<string>()).ToList();
                 if (employees.Count > 0)
                     issues.Add(new PhoneValidationIssue("QuickCall",
-                        "Номер переадресации выдан другому сотруднику: " + string.Join(", ", employees),
+                        "Телефонный номер, указанный для переадресации, выдан другому сотруднику: " + string.Join(", ", employees),
                         PhoneValidationSeverity.WarningAllowed));
             }
             if (phone.Id > 0 && request.Relations.ParallelCalls.Count == 0 && phone.ViewInDirectory != 0 &&
                 await reader.ReadFirstOrDefaultAsync<int>() > 0)
-                issues.Add(new PhoneValidationIssue("ViewInDirectory", "Номер участвует в чужом параллельном вызове; отображение в справочнике допустимо, но не обязательно.", PhoneValidationSeverity.Info));
+                issues.Add(new PhoneValidationIssue("ViewInDirectory", "Этот номер звонит параллельно с основным, отображение в справочнике не обязательно", PhoneValidationSeverity.Info));
             foreach (var check in relationChecks)
                 check(await reader.ReadFirstOrDefaultAsync<int>());
             return true;
@@ -358,7 +358,9 @@ public partial class PhoneFormService
         {
             if (assessingStep)
                 return new PhoneSyncOperationResult(identity, operation, PhoneSyncPhase.Unknown,
-                    "Исход команды АТС не подтверждён. Повтор заблокирован.");
+                    error is PhoneSyncReturnCodeException
+                        ? $"{error.Message} Исход команды АТС не подтверждён. Повтор заблокирован."
+                        : "Исход команды АТС не подтверждён. Повтор заблокирован.");
             var phase = error is UnauthorizedAccessException or InvalidOperationException
                 ? PhoneSyncPhase.Rejected : PhoneSyncPhase.NotSent;
             return new PhoneSyncOperationResult(identity, operation, phase,
@@ -494,8 +496,11 @@ public partial class PhoneFormService
         dispatch();
         await _db.ExecuteAsync(procedure, parameters, commandType: CommandType.StoredProcedure);
         var code = parameters.Get<int>("@RETURN_VALUE");
-        if (code != 0) throw new InvalidOperationException($"Процедура вернула код {code}.");
+        if (code != 0) throw new PhoneSyncReturnCodeException(code);
     }
+
+    private sealed class PhoneSyncReturnCodeException(int code)
+        : InvalidOperationException($"Процедура вернула код {code}.");
 
     private async Task AuthorizeTelDispatchAsync(string? windowsPrincipal, int employeeId, int phoneId,
         PhoneSyncOperation operation, CancellationToken cancellationToken)
