@@ -426,8 +426,22 @@ public partial class PhoneCodeEntityForm
         else Message = "Территория недоступна.";
     }
 
-    private Task OpenTerritoryAsync(TerritorialEntityLookup item) => WindowService.OpenAsync(
-        Navigation.ToAbsoluteUri(TerritorialEntityRoutes.TerritoryEdit(item.Id)).AbsoluteUri, "phone-code-territory", Lifetime);
+    private async Task OpenTerritoryAsync(TerritorialEntityLookup item)
+    {
+        var generation = EditorGeneration;
+        bool Current() => generation == EditorGeneration && !Lifetime.IsCancellationRequested;
+        try
+        {
+            if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(TerritorialEntityRoutes.TerritoryEdit(item.Id)).AbsoluteUri,
+                "phone-code-territory", Lifetime) && Current())
+                Message = "Браузер заблокировал открытие карточки территории.";
+        }
+        catch (OperationCanceledException) when (!Current()) { }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException)
+        {
+            if (Current()) Message = "Не удалось открыть карточку территории.";
+        }
+    }
 
     private string PhoneCodeEditLink(string code) =>
         Navigation.ToAbsoluteUri(TerritorialEntityRoutes.PhoneEdit(code)).AbsoluteUri;

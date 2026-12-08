@@ -26,6 +26,10 @@
         </ClayToolbar>
     </Toolbar>
     <ChildContent>
+        @if (_windowNotice is not null)
+        {
+            <MudAlert Severity="Severity.Warning">@_windowNotice</MudAlert>
+        }
         @if (_loadError is not null)
         {
             <MudAlert Severity="Severity.Error">

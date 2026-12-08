@@ -67,6 +67,7 @@ public partial class Net : IAsyncDisposable
         _model is { } model && _invalidInput is { } invalid && Snapshot(model) == invalid.Draft ? invalid.Errors : [];
     private string? _linkError;
     private string? _loadError;
+    private string? _windowNotice;
     private string? _loadErrorDetails;
     [Inject] private IServiceProvider Services { get; set; } = default!;
     private Clayzor.Lib.Web.Controls.ClayErrorService Errors =>
@@ -205,6 +206,7 @@ public partial class Net : IAsyncDisposable
             _notFound = false;
             _reconciliation = null;
             _loadError = null;
+            _windowNotice = null;
             _loadErrorDetails = null;
             _validationMessage = null;
             _invalidInput = null;
@@ -651,7 +653,21 @@ public partial class Net : IAsyncDisposable
         var url = Configuration["URI_equipment_form"];
         if (equipmentId <= 0 || string.IsNullOrWhiteSpace(url))
             return;
-        await WindowService.OpenAsync($"{url}?id={equipmentId}", "equipment-form", _pageCts.Token);
+        var version = _loadVersion;
+        var portId = Id;
+        _windowNotice = null;
+        try
+        {
+            var target = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(url, "id",
+                equipmentId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (!await WindowService.OpenAsync(target, "equipment-form", _pageCts.Token) && IsCurrent(version, portId))
+                _windowNotice = "Браузер заблокировал открытие карточки оборудования.";
+        }
+        catch (OperationCanceledException) when (!IsCurrent(version, portId)) { }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException)
+        {
+            if (IsCurrent(version, portId)) _windowNotice = "Не удалось открыть карточку оборудования.";
+        }
     }
 
     private async Task CloseAsync()
