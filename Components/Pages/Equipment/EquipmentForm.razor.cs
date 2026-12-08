@@ -3277,7 +3277,13 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             else
             {
                 await PersistDraftAsync();
-                _validationMessage = ErrorDetails(ex);
+                if (IsCurrentSave(model, version))
+                {
+                    if (FindSqlException(ex) is { } sql)
+                        Errors.ReportOperationFailure("Оборудование не сохранено.", sql);
+                    else
+                        _validationMessage = ErrorDetails(ex);
+                }
             }
         }
         catch (Microsoft.Data.SqlClient.SqlException ex)
@@ -3286,12 +3292,12 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 return;
             if (writeCommitted)
             {
-                ShowSqlValidation("Оборудование сохранено, но последующее действие не выполнено. Повторяйте только обновление данных.", ex);
+                Errors.ReportOperationFailure("Оборудование сохранено, но последующее действие не выполнено. Повторяйте только обновление данных.", ex);
             }
             else
             {
                 await PersistDraftAsync();
-                if (IsCurrentSave(model, version)) ShowSqlValidation("Оборудование не сохранено.", ex);
+                if (IsCurrentSave(model, version)) Errors.ReportOperationFailure("Оборудование не сохранено.", ex);
             }
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)

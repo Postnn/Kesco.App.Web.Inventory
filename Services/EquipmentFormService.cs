@@ -185,16 +185,16 @@ public partial class EquipmentFormService
             var principal = await GetWindowsPrincipalAsync();
             await RequireMainActorAsync(principal, employeeId, ct);
             await ValidateEquipmentForSaveAsync(equipment);
-            await _db.RunDbAsync(async connection =>
+            var phones = original is not null && current is not null
+                ? EquipmentPhoneSaveBuilder.BuildEnlisted(equipment, original, current) : null;
+            var parameters = phones?.Parameters ?? equipment.CreateUpdateParameters();
+            if (phones is null)
+                equipment.AddUpdateConcurrencyParameter(parameters);
+            var sql = phones?.Sql ?? SQLQueries.UPDATE_Оборудование + ";\nSELECT CASE WHEN @@ROWCOUNT = 1 THEN 0 ELSE -1 END;";
+            await _db.RunDbAsync(sql, parameters, async connection =>
             {
                 await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
                 AssertMainActor(await Employee.GetCurrentWithRolesAsync(connection, transaction, principal, ct), employeeId);
-                var phones = original is not null && current is not null
-                    ? EquipmentPhoneSaveBuilder.BuildEnlisted(equipment, original, current) : null;
-                var parameters = phones?.Parameters ?? equipment.CreateUpdateParameters();
-                if (phones is null)
-                    equipment.AddUpdateConcurrencyParameter(parameters);
-                var sql = phones?.Sql ?? SQLQueries.UPDATE_Оборудование + ";\nSELECT CASE WHEN @@ROWCOUNT = 1 THEN 0 ELSE -1 END;";
                 var status = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(sql, parameters, transaction,
                     commandType: CommandType.Text, cancellationToken: ct));
                 if (status == -1)
