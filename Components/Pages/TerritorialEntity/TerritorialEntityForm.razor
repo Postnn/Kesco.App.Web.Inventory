@@ -15,7 +15,7 @@
         <ClayToolbar>
             <ClayToolbarButton Options="OkButton" Disabled="@(Busy || Loading || Draft is null || Dirty && !CanCommit)" OnClick="@(() => SaveAsync(true))" />
             <ClayToolbarButton Options="ApplyButton" Disabled="@(!Editable || !CanCommit || !Dirty)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="_exportButton" Disabled="@(Busy || Loading || Clean?.Record.Id is not int exportId || exportId <= 0 || ExportUrl(exportId) is null)" OnClick="OpenExportAsync" />
+            <ClayToolbarButton Options="_exportButton" Disabled="@(_exportDialogOpen || Busy || Loading || Clean?.Record.Id is not int exportId || exportId <= 0 || ExportUrl(exportId) is null)" OnClick="OpenExportAsync" />
             @if (CanDeleteTerritory)
             {
                 <ClayToolbarButton Options="DeleteButton" Disabled="@(Dirty || !CanCommit)" OnClick="DeleteTerritoryAsync" />

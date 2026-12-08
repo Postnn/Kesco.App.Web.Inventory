@@ -347,11 +347,14 @@ public partial class TerritorialEntityForm
         return url.Uri.AbsoluteUri;
     }
 
+    private bool _exportDialogOpen;
+
     private async Task OpenExportAsync()
     {
-        if (Busy || Loading || Clean?.Record.Id is not int id || id <= 0 || ExportUrl(id) is not { } url) return;
+        if (_exportDialogOpen || Busy || Loading || Clean?.Record.Id is not int id || id <= 0 || ExportUrl(id) is not { } url) return;
         var generation = EditorGeneration;
         bool Current() => generation == EditorGeneration && !Lifetime.IsCancellationRequested && Clean?.Record.Id == id;
+        _exportDialogOpen = true;
         try
         {
             var actor = await Clayzor.Lib.Entities.Inventory.Employee.GetCurrentAsync(Db, await ReadPrincipalAsync(), Lifetime);
@@ -361,14 +364,22 @@ public partial class TerritorialEntityForm
                 if (Current()) Message = "Территория недоступна для экспорта.";
                 return;
             }
-            if (Current() && !await WindowService.OpenAsync(url, $"territory-export-{id}", Lifetime) && Current())
-                Message = "Браузер заблокировал открытие экспорта.";
+            if (!Current() || actor.Id != CurrentUser?.Id) return;
+            var parameters = new DialogParameters<TerritoryExportDialog> { { d => d.Url, url } };
+            var dialog = await Dialogs.ShowExAsync<TerritoryExportDialog>("Выполнить экспорт в 1С", parameters,
+                new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, MaxWidth = MaxWidth.Small,
+                    FullWidth = true, BackdropClick = false, CloseOnEscapeKey = true });
+            if (!Current())
+                dialog.Close(DialogResult.Cancel());
+            else
+                await dialog.Result;
         }
         catch (OperationCanceledException) when (!Current()) { }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             if (Current()) Message = "Не удалось открыть экспорт территории.";
         }
+        finally { _exportDialogOpen = false; }
     }
 
     private async Task OpenPhoneAsync()
