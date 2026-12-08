@@ -325,14 +325,7 @@ public partial class PhoneTemplateForm
             // if a second navigation request canceled the first one.
             if (!IsCurrentSave(model, version) || !ReferenceEquals(journal, _templateJournal))
                 return;
-            _scheduledInput = replacement;
-            _inputSaveFailed = _inputMissingOriginal = false;
-            _inputNotice = null;
-            ++_templateEditorRenderKey;
-            _model = fresh;
-            _templateConflictNeedsReview = false;
-            _writeBaseline = fresh.CaptureWriteBaseline();
-            _releaseTransitionAfterRender = bound;
+            PublishReplacementTemplate(fresh, replacement, bound);
             frozen = false;
         }
         catch (Exception ex) when (IsJournalError(ex) || ex is IOException)
@@ -349,6 +342,68 @@ public partial class PhoneTemplateForm
             if (!_disposed)
                 StateHasChanged();
         }
+    }
+
+    private async Task RestoreDeclinedClearAsync(EquipmentModel model, int version, TemplateTextSnapshot snapshot)
+    {
+        if (_templateJournal is not { } journal || _templateTextModule is not { } module ||
+            _editorWatchGeneration is not { } generation)
+            return;
+
+        var bound = new TemplateTransition(module, _editorRoot, generation);
+        var token = _pageCts.Token;
+        bool Current() => IsCurrentSave(model, version) && ReferenceEquals(journal, _templateJournal) &&
+            generation == _editorWatchGeneration;
+        var frozen = false;
+        try
+        {
+            var fresh = await ReadCurrentTemplateForResetAsync(model, requireEdit: true, token);
+            if (!Current()) return;
+            if (fresh is null)
+            {
+                _inputNotice = "Не удалось получить сохранённый шаблон. Ввод оставлен в редакторе.";
+                return;
+            }
+            var scope = await journal.ReadEditorScopeAsync(TemplateInputScope, token);
+            if (!Current()) return;
+            frozen = await module.InvokeAsync<bool>("freezeTemplateInput", token, bound.Root, generation, snapshot.Revision);
+            if (!Current()) return;
+            if (!frozen)
+            {
+                _inputNotice = "Ввод изменился. Сохранённый шаблон не подставлен.";
+                return;
+            }
+
+            var replacement = SerializeTemplateDraft(fresh.CaptureWriteBaseline(), fresh.PhoneTemplate);
+            _templateTransitionApplying = true;
+            ++_templateInputEpoch;
+            if (!await journal.ReplaceEditorScopeAsync(TemplateInputScope, scope.Revision, replacement, token))
+            {
+                if (Current())
+                    _inputNotice = "Ввод изменился или хранилище недоступно. Сохранённый шаблон не подставлен.";
+                return;
+            }
+            if (!Current()) return;
+            PublishReplacementTemplate(fresh, replacement, bound);
+            frozen = false;
+        }
+        finally
+        {
+            _templateTransitionApplying = false;
+            if (frozen) await ReleaseTemplateTransitionAsync(bound);
+        }
+    }
+
+    private void PublishReplacementTemplate(EquipmentModel fresh, string replacement, TemplateTransition bound)
+    {
+        _scheduledInput = replacement;
+        _inputSaveFailed = _inputMissingOriginal = false;
+        _inputNotice = null;
+        ++_templateEditorRenderKey;
+        _model = fresh;
+        _templateConflictNeedsReview = false;
+        _writeBaseline = fresh.CaptureWriteBaseline();
+        _releaseTransitionAfterRender = bound;
     }
 
     private async Task<ClayEditorCancelChoice> AskTemplateCancelChoiceAsync()
