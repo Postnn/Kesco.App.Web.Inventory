@@ -87,6 +87,21 @@ window.clayLocationFact = {
     }
 };
 
+window.clayPhoneValidation = {
+    focus(rootClass, field) {
+        const root = document.querySelector(`.${CSS.escape(rootClass)}`);
+        if (!root?.isConnected) return;
+        const fieldNotice = field ? root.querySelector(`[data-tel-validation-field="${CSS.escape(field)}"]`) : null;
+        const fieldRoot = fieldNotice?.closest(".clay-field-change, .phone-form-section");
+        const usable = element => !element.disabled && !element.readOnly &&
+            !element.closest("[inert], [aria-disabled='true']") && element.getClientRects().length > 0;
+        const specific = Array.from(fieldRoot?.querySelectorAll("input, textarea, select, [role='combobox']") ?? []).find(usable);
+        const invalid = Array.from(root.querySelectorAll("input[aria-invalid='true'], textarea[aria-invalid='true']"))
+            .find(usable);
+        (specific ?? invalid ?? root.querySelector("[data-tel-validation-summary]"))?.focus();
+    }
+};
+
 window.claySlBl = {
     rememberUrl(url) {
         window.history.replaceState(window.history.state, "", url);

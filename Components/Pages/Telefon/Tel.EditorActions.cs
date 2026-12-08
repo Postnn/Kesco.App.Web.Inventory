@@ -237,7 +237,7 @@ public partial class Tel
         _groupSelectVersion++;
         _equipmentSelectVersion++;
         _socketSelectVersion++;
-        _validationMessage = _warningMessage = _loadError = null;
+        _validationMessage = _warningMessage = _informationMessage = _loadError = null;
         PublishEditor(fresh.Actor, fresh.CanEdit, Id, fresh.Data.Phone, fresh.Data.Relations, fresh.Data.Memberships,
             null, fresh.Dependencies);
     }
