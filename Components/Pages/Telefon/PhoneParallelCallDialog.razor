@@ -15,7 +15,10 @@
         }
         <MudText>Установите параметры параллельного вызова для телефонного номера</MudText>
         @{ var baseline = Baseline; }
-        <div @key="TelDraft?.InputVersion" class="equipment-ins-fields @TelDraft?.RootClass" data-draft-scope="@TelDraft?.Scope" inert="@(TelDraft?.Busy == true || _confirmingDelete)">
+        <ClayEditorFocusScope @key="TelDraft?.InputVersion" Label="Параметры параллельного вызова"
+                              Ready="@(TelDraft?.CanApply != false && !_confirmingDelete)"
+                              Inert="@(TelDraft?.Busy == true || _confirmingDelete)" AdvanceOnEnter="true" PreserveLayout="true">
+        <div class="equipment-ins-fields @TelDraft?.RootClass" data-draft-scope="@TelDraft?.Scope">
             <div class="equipment-ins-row">
                 <span class="equipment-ins-label">Номер:</span>
                 <ClayFieldChange Changed="@(baseline is not null && Value.CallNumber != baseline.CallNumber)" RawBaseline="@(baseline is not null ? baseline.CallNumber ?? string.Empty : null)">
@@ -38,6 +41,7 @@
                 <ClayCheckbox State="Value.NotUsed" StateChanged="OnNotUsedChanged" Label="Не использовать" />
             </ClayFieldChange>
         </div>
+        </ClayEditorFocusScope>
         @if (!string.IsNullOrWhiteSpace(_errorMessage))
         {
             <MudAlert Severity="Severity.Error" Class="mt-2">@_errorMessage</MudAlert>
@@ -68,7 +72,8 @@
     private bool _confirmingDelete;
     private string _openingNumber = string.Empty;
     private string? _errorMessage;
-    private PhoneParallelCall? Baseline => TelDraft?.Original;
+    private PhoneParallelCall? _standaloneBaseline;
+    private PhoneParallelCall? Baseline => TelDraft?.Original ?? _standaloneBaseline;
 
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
 
@@ -94,7 +99,11 @@
     [Parameter] public Func<PhoneParallelCall, Task<bool>>? DeleteCall { get; set; }
 
     /// <inheritdoc />
-    protected override void OnInitialized() => _openingNumber = Baseline?.CallNumber ?? Value.CallNumber;
+    protected override void OnInitialized()
+    {
+        if (TelDraft is null) _standaloneBaseline = Value.Clone();
+        _openingNumber = Baseline?.CallNumber ?? Value.CallNumber;
+    }
 
     private async Task DeleteAsync()
     {

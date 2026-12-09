@@ -44,6 +44,9 @@ public static class InventoryFormHelp
     /// <summary>Справка редактора подключений UPS и его вложенного редактора тестирования.</summary>
     public static ClayFormHelp EquipmentUps { get; } = new("Inventory/Equipment/LinkUps.aspx");
 
+    /// <summary>Справка карточки территории и модального окна экспорта этой территории.</summary>
+    public static ClayFormHelp Territory { get; } = new("Inventory/TerritorialEntity/TerritorialEntity_form.aspx");
+
     private static readonly IReadOnlyDictionary<string, ClayFormHelp> Routes = BuildRoutes();
 
     /// <summary>Находит метаданные по маршруту относительно PathBase приложения.</summary>
@@ -83,7 +86,7 @@ public static class InventoryFormHelp
         Register(new("Inventory/Telefon/NumPool.aspx"), "/Telefon/NumPool", "/Telefon/NumPool.aspx");
         Register(Tel, "/Telefon/Tel", "/Telefon/Tel.aspx");
         Register(new("Inventory/TerritorialEntity/PhoneCodeEntity_form.aspx"), "/TerritorialEntity/PhoneCodeEntity_form", "/TerritorialEntity/PhoneCodeEntity_form.aspx");
-        Register(new("Inventory/TerritorialEntity/TerritorialEntity_form.aspx"), "/TerritorialEntity/TerritorialEntity_form", "/TerritorialEntity/TerritorialEntity_form.aspx");
+        Register(Territory, "/TerritorialEntity/TerritorialEntity_form", "/TerritorialEntity/TerritorialEntity_form.aspx");
         Register(new("Inventory/TerritorialEntity/TerritorialEntity_search.aspx"), "/TerritorialEntity/TerritorialEntity_search", "/TerritorialEntity/TerritorialEntity_search.aspx");
         Register(new("Inventory/TypeEquipment/TypeEquipmentMenu.aspx"), "/TypeEquipment/TypeEquipmentMenu", "/TypeEquipment/TypeEquipmentMenu.aspx");
         return routes;

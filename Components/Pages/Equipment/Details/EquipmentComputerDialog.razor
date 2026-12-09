@@ -153,6 +153,7 @@
     </DialogContent>
     <DialogActions>
         <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
+        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked || _loadError is not null)" />
         <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked || _loadError is not null)" />
     </DialogActions>
 </MudDialog>
@@ -362,7 +363,9 @@
         UpdateConfigurationRequirements();
     }
 
-    private async Task Apply()
+    private Task Apply() => SubmitAsync(true);
+
+    private async Task SubmitAsync(bool closeAfterSave)
     {
         if (_saving || _saveBlocked || CancelPending || RawRestoreBlocked || _loadError is not null)
             return;
@@ -395,11 +398,11 @@
             var errors = snapshot.ValidateConfigurationAll(today, MemoryBanks);
             if (errors.Count == 0 && ExpectedExisting && EditorContext is not null && OpeningMatches(snapshot))
             {
-                await CancelScopedAsync();
+                if (closeAfterSave) await CancelScopedAsync();
                 return;
             }
             await ApplyAsync(snapshot, () => errors.Count == 0
-                ? null : string.Join("\n", errors.Append("Запись не может быть сохранена.")));
+                ? null : string.Join("\n", errors.Append("Запись не может быть сохранена.")), closeAfterSave);
             Logger.LogInformation("ComputerApply completed EquipmentId={EquipmentId}", EquipmentId);
         }
         catch (Exception ex) when (ex is FormatException or OverflowException)

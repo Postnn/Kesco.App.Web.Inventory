@@ -24,6 +24,34 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
     private string? _openingDraftState;
     private Dictionary<string, JsonElement>? _openingFields;
     private IDialogReference? _cancelChoiceDialog;
+    private bool _committedBaselineUnavailable;
+    private bool _acceptedWrite;
+
+    /// <summary>Параметры сохранения с продолжением редактирования.</summary>
+    protected static ClayToolbarButtonOptions ApplyButtonOptions { get; } = new() { Text = "Применить" };
+
+    /// <summary>Команда удаления, доступная только для сохранённой записи.</summary>
+    protected static ClayToolbarButtonOptions DeleteButtonOptions { get; } = new() { Text = "Удалить", Icon = Icons.Material.Filled.Delete };
+
+    /// <summary>Переиспользует родительскую операцию удаления и закрывает окно только после подтверждения записи.</summary>
+    protected async Task DeleteSavedAsync(Func<Task<EquipmentEditorSaveResult?>> delete)
+    {
+        if (_saving || _saveBlocked || RawRestoreBlocked || CancelPending || !IsEditorCurrent()) return;
+        _saving = true;
+        try
+        {
+            var result = await delete();
+            if (!IsEditorCurrent() || result is null) return;
+            if (result.CanClose)
+                Dialog.Close(DialogResult.Ok(true));
+            else
+            {
+                _saveBlocked = !result.CanRetry;
+                _error = result.Message;
+            }
+        }
+        finally { _saving = false; }
+    }
 
     [Inject] private IDialogService CancellationDialogs { get; set; } = null!;
 
@@ -95,7 +123,7 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
     {
         if (_saving || CancelPending || !IsEditorCurrent())
             return;
-        if (EditorContext is not { Cancellation: { } cancellation } context)
+        if (_committedBaselineUnavailable || EditorContext is not { Cancellation: { } cancellation } context)
         {
             Cancel();
             return;
@@ -128,7 +156,7 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
             if (scope.HasRaw || visible != _openingDraftState || sensitive is { Dirty: true })
             {
                 var parameters = new DialogParameters<ClayEditorCancelDialog>();
-                if (cancellation.IsNew)
+                if (cancellation.IsNew && !_acceptedWrite)
                     parameters.Add(x => x.ResetText, "Отменить мои изменения и начать заново");
                 var prompt = await CancellationDialogs.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений", parameters,
                     new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseButton = true, CloseOnEscapeKey = true });
@@ -367,8 +395,8 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
         _ = ResetSensitiveWatchAsync();
     }
 
-    /// <summary>Валидирует и сохраняет черновик, закрывая диалог только после подтверждённого commit.</summary>
-    protected async Task ApplyAsync(TDraft draft, Func<string?> validate)
+    /// <summary>Сохраняет ввод и закрывает диалог либо подтверждает новое состояние для редактирования.</summary>
+    protected async Task ApplyAsync(TDraft draft, Func<string?> validate, bool closeAfterSave = true)
     {
         if (_saving || _saveBlocked || _disposed || RawRestoreBlocked || CancelPending)
             return;
@@ -377,17 +405,40 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
             return;
         if (Save is null)
         {
-            Dialog.Close(DialogResult.Ok(draft));
+            if (closeAfterSave) Dialog.Close(DialogResult.Ok(draft));
             return;
         }
         _saving = true;
         try
         {
-            EditorContext?.EnsureCurrent();
+            var context = EditorContext;
+            context?.EnsureCurrent();
+            var submitted = closeAfterSave ? null : context?.CaptureDraftState();
+            var sensitive = closeAfterSave ? null : await ReadSensitiveInputStateAsync();
+            if (!IsEditorCurrent() || !ReferenceEquals(context, EditorContext))
+                return;
+            if (!closeAfterSave && (context?.Cancellation is null || submitted is null ||
+                context.CaptureDraftState() != submitted || sensitive is { Composing: true }))
+            {
+                _error = "Не удалось подтвердить исходное состояние редактора. Запись не отправлена.";
+                return;
+            }
+
             var result = await Save(draft);
             if (result.CanClose)
             {
-                Dialog.Close(DialogResult.Ok(draft));
+                if (closeAfterSave)
+                    Dialog.Close(DialogResult.Ok(draft));
+                else
+                {
+                    _acceptedWrite = true;
+                    // Даже при отказе повторного чтения запись уже совершена; её нельзя посылать снова.
+                    _saveBlocked = _committedBaselineUnavailable = true;
+                    if (await AcceptCommittedBaselineAsync(context!, submitted!, sensitive))
+                        _saveBlocked = _committedBaselineUnavailable = false;
+                    else
+                        _error = "Запись сохранена, но не удалось принять сохранённую версию. Закройте и откройте редактор заново.";
+                }
                 return;
             }
             _saveBlocked = !result.CanRetry;
@@ -400,6 +451,55 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
         finally
         {
             _saving = false;
+        }
+    }
+
+    private async Task<bool> AcceptCommittedBaselineAsync(
+        EquipmentEditorContext context, string submitted, SensitiveInputState? submittedSensitive)
+    {
+        if (context.Cancellation is not { } cancellation)
+            return false;
+        bool Current() => IsEditorCurrent() && ReferenceEquals(EditorContext, context) &&
+            context.CaptureDraftState() == submitted;
+        long? lease = null;
+        var accepted = false;
+        try
+        {
+            if (!Current()) return false;
+            var fresh = await cancellation.ReadFreshState();
+            if (fresh is null || !Current()) return false;
+
+            var scope = await cancellation.ReadScope();
+            if (scope is null || scope.HasRaw || !Current()) return false;
+            if (submittedSensitive is { } sent)
+            {
+                var current = await ReadSensitiveInputStateAsync();
+                if (current is null || current.Revision != sent.Revision || current.Composing ||
+                    (lease = await FreezeSensitiveInputAsync(current.Revision)) is null)
+                    return false;
+            }
+            if (!Current() || !await cancellation.Replace(scope.Revision, submitted, fresh, () => CheckSensitiveLeaseAsync(lease)) ||
+                !Current())
+                return false;
+
+            context.RestoreDraftState(fresh);
+            OnDraftStateRestored();
+            SetOpeningDraftState(context.CaptureDraftState());
+            _lastPublishedDraftState = _openingDraftState;
+            ScopedInputVersion++;
+            _releaseSensitiveAfterRender = lease;
+            accepted = true;
+            return true;
+        }
+        catch (Exception error) when (IsRawRestoreFailure(error) || error is System.Data.Common.DbException or
+            UnauthorizedAccessException or TimeoutException or JsonException)
+        {
+            return false;
+        }
+        finally
+        {
+            cancellation.DiscardFreshState?.Invoke();
+            if (!accepted && lease is { } held) await ReleaseSensitiveInputAsync(held);
         }
     }
 }

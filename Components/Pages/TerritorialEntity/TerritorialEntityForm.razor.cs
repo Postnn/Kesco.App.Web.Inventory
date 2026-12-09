@@ -244,7 +244,12 @@ public partial class TerritorialEntityForm
                 : await TerritorialEntityData.UpdateTerritoryAsync(Db, principal, actor.Id, original.Record, record, Lifetime)))
             return;
         AcceptCommitted(draft, ToFormState(saved!));
-        await AfterDraftCleanupAsync(() => CompleteWriteAsync(creating && !close ? saved!.Id : null, close, preserveLaterInput: true));
+        if (creating)
+        {
+            _id = saved!.Id;
+            ApplyTypes(_types);
+        }
+        await AfterDraftCleanupAsync(() => CompleteWriteAsync(creating && !close ? saved!.Id : null, close, "Запись сохранена"));
     }
 
     private async Task DeleteTerritoryAsync()
@@ -262,7 +267,7 @@ public partial class TerritorialEntityForm
             TerritorialEntityData.DeleteTerritoryAsync(Db, principal, actor.Id, original.Record, Lifetime)))
             return;
         _recordAvailable = false;
-        await AfterDraftCleanupAsync(() => CompleteWriteAsync(null, close: true, preserveLaterInput: true));
+        await AfterDraftCleanupAsync(() => CompleteWriteAsync(null, close: true, "Запись удалена"));
     }
 
     private async Task<bool> ConfirmTerritoryDeleteAsync()
@@ -302,12 +307,13 @@ public partial class TerritorialEntityForm
     /// <inheritdoc />
     protected override bool IsDomainRejection(Exception exception) => exception is TerritorialEntityRuleException;
 
-    private async Task CompleteWriteAsync(int? createdId, bool close, bool preserveLaterInput = false)
+    private Task CompleteWriteAsync(int? createdId, bool close, string resultMessage)
+        => CompleteParentAwareWriteAsync(resultMessage, () => LeaveAfterConfirmedWriteAsync(createdId, close));
+
+    private async Task LeaveAfterConfirmedWriteAsync(int? createdId, bool close)
     {
         var generation = EditorGeneration;
-        await RefreshOpenerAsync();
-        if (generation != EditorGeneration) return;
-        if (preserveLaterInput && (close || createdId is not null) && EditorDraftRegistration is { } registration)
+        if ((close || createdId is not null) && EditorDraftRegistration is { } registration)
         {
             bool Current() => generation == EditorGeneration && !Lifetime.IsCancellationRequested &&
                 ReferenceEquals(EditorDraftRegistration, registration);

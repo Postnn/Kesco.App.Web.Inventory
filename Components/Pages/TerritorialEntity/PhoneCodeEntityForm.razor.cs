@@ -494,14 +494,13 @@ public partial class PhoneCodeEntityForm
         _original = saved;
         AcceptCommitted(draft, ToState(saved));
         UpdateAccess();
-        await AfterDraftCleanupAsync(async () =>
+        await AfterDraftCleanupAsync(() => CompleteParentAwareWriteAsync("Запись сохранена", async () =>
         {
-            await RefreshOpenerAsync();
             if (generation != EditorGeneration || Dirty) return;
             if (close) await CloseAsync();
             else if (inserting)
                 NavigateAfterConfirmedWrite(PhoneCodeEditLink(saved.Code));
-        });
+        }));
     }
 
     private async Task FocusInvalidFieldAsync(PhoneCodeEntityRecord value)
@@ -533,12 +532,11 @@ public partial class PhoneCodeEntityForm
         _lastServerCode = null;
         AcceptCommitted(submitted, ToState(original));
         UpdateAccess();
-        await AfterDraftCleanupAsync(async () =>
+        Message = DeletedMessage;
+        await AfterDraftCleanupAsync(() => CompleteParentAwareWriteAsync("Запись удалена", async () =>
         {
-            Message = DeletedMessage;
-            await RefreshOpenerAsync();
             if (generation == EditorGeneration && !Dirty) await CloseAsync();
-        });
+        }));
     }
 
     private async Task<bool> ConfirmPhoneCodeDeleteAsync()

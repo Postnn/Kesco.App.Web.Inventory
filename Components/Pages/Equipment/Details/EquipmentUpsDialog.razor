@@ -111,6 +111,7 @@
     </DialogContent>
     <DialogActions>
         <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelUpsAsync" Disabled="@(_saving || _confirmingServerRemoval || CancelPending)" />
+        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_saving || _confirmingServerRemoval || _saveBlocked || RawRestoreBlocked || BaselineError is not null || CancelPending)" />
         <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _confirmingServerRemoval || _saveBlocked || RawRestoreBlocked || BaselineError is not null || CancelPending)" />
     </DialogActions>
 </MudDialog>
@@ -464,6 +465,8 @@
         return CancelScopedAsync();
     }
 
-    private Task Apply() => ApplyAsync(new EquipmentUpsDialogResult(Servers, Tests), () =>
-        BaselineError ?? (_pendingTestDraft is not null ? "Сначала завершите открытый черновик теста UPS." : null));
+    private Task Apply() => SubmitAsync(true);
+
+    private Task SubmitAsync(bool closeAfterSave) => ApplyAsync(new EquipmentUpsDialogResult(Servers, Tests), () =>
+        BaselineError ?? (_pendingTestDraft is not null ? "Сначала завершите открытый черновик теста UPS." : null), closeAfterSave);
 }

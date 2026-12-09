@@ -86,6 +86,12 @@ public partial class FinderTel
     private string TypeLabel(int id) => _types.GetValueOrDefault(id)?.Name is { Length: > 0 } name
         ? name : id.ToString(CultureInfo.InvariantCulture);
 
+    private string? RelatedCardUrl(string configurationKey, int? id) =>
+        id is > 0
+            ? InventoryMenuUrlBuilder.BuildCardLink(configurationKey, id.Value.ToString(CultureInfo.InvariantCulture),
+                Configuration, Navigation.BaseUri).Href
+            : null;
+
     private string? TypeIcon(int id)
     {
         var icon = _types.GetValueOrDefault(id)?.Icon?.Replace('\\', '/');
