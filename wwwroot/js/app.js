@@ -54,6 +54,9 @@ new MutationObserver(fitEquipmentDialogsInViewport).observe(document.documentEle
     attributeFilter: ["data-density"]
 });
 
+// Сохраняем адресата во всём документе, включая внутренние переходы Blazor.
+const clayExpectedParentRefresh = new URLSearchParams(window.location?.search).get("_clayParentRefresh");
+
 // Обновление родительского списка и закрытие legacy-совместимого popup формы модели.
 window.clayModelEquipmentForm = {
     focusPartNumber(container) {
@@ -63,11 +66,11 @@ window.clayModelEquipmentForm = {
     async refreshOpener(requireScopedParent = false) {
         try {
             const opener = window.opener;
-            if (!opener) return null;
+            if (!opener) return clayExpectedParentRefresh === null ? null : false;
             if (opener.closed) return false;
-            const scoped = await opener.clayFormWindow?.refreshOpenedChild?.(window);
+            const scoped = await opener.clayFormWindow?.refreshOpenedChild?.(window, clayExpectedParentRefresh);
             if (scoped != null) return scoped;
-            if (requireScopedParent) return false;
+            if (requireScopedParent || clayExpectedParentRefresh !== null) return false;
             if (typeof opener.refresh !== "function") return null;
             const completion = opener.refresh();
             if (typeof completion?.then === "function") return (await completion) !== false;

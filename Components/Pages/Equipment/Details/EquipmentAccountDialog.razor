@@ -7,7 +7,7 @@
     <TitleContent>@(IsEdit ? "Изменение учётной записи" : "Новая учётная запись")</TitleContent>
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.EquipmentAccount" />
-        @if (IsEdit && PresenceTarget is null)
+        @if (IsEdit && ActivePresenceTarget is null)
         {
             <small role="status">Не удалось получить сведения о присутствии</small>
         }
@@ -16,7 +16,8 @@
             @EditorPresence
         }
         <div @ref="_sensitiveCancelRoot">
-        <ClayEditorFocusScope @key="ScopedInputVersion" Label="Учётная запись" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && !_loading && !_readinessInFlight && !_readFailed)" Inert="@CancelPending" AdvanceOnEnter="true">
+        @CommittedBaselineNotice
+        <ClayEditorFocusScope @key="ScopedInputVersion" Label="Учётная запись" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && !_loading && !_readinessInFlight && !_readFailed)" Inert="@EditorInputLocked" AdvanceOnEnter="true">
             @if (!string.IsNullOrWhiteSpace(_error))
             {
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
@@ -283,6 +284,10 @@
         _passwordOptions.Disabled = false;
         _passwordOptions.ReadOnly = false;
     }
+
+    /// <inheritdoc />
+    protected override Func<bool> TrackUnsubmittedSensitiveInput(EquipmentAccountDialogResult draft)
+        => () => !string.Equals(Password, draft.Password, StringComparison.Ordinal);
 
     private Task Apply() => SubmitAsync(true);
 

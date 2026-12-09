@@ -9,7 +9,8 @@
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.EquipmentComputer" />
         @EditorPresence
-        <ClayEditorFocusScope @key="ScopedInputVersion" Label="Конфигурация компьютера" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && _initialized && _loadError is null)" Inert="@CancelPending" AdvanceOnEnter="true">
+        @CommittedBaselineNotice
+        <ClayEditorFocusScope @key="ScopedInputVersion" Label="Конфигурация компьютера" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && _initialized && _loadError is null)" Inert="@EditorInputLocked" AdvanceOnEnter="true">
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_loadError))
             {
