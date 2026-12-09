@@ -1,3 +1,4 @@
+using Clayzor.Lib.DALC;
 using System.Data;
 using System.Data.Common;
 using Clayzor.Lib.Entities;
@@ -66,7 +67,7 @@ public partial class EquipmentFormService
             if (actual.ModelId != expectedModelId)
                 return null;
 
-            var rows = await connection.QueryAsync<EquipmentComputerSnapshot>(new CommandDefinition(
+            var rows = await connection.QueryWithSqlContextAsync<EquipmentComputerSnapshot>(new CommandDefinition(
                 SQLQueries.SELECT_Компьютеры_КодОборудования, new { EquipmentId = equipmentId }, cancellationToken: ct));
             var snapshot = rows.SingleOrDefault(row => row.EquipmentId == equipmentId && row.Date.Date == day.Date);
             if ((snapshot is not null) != expectedExisting)
@@ -81,7 +82,7 @@ public partial class EquipmentFormService
         var actor = await Employee.GetCurrentWithRolesAsync(connection, transaction, principal, ct);
         if (actor?.Id != employeeId || !actor.HasRole(Роли.Специалист_по_инвентаризации_оборудования))
             throw new EquipmentComputerWriteRejectedException("Недостаточно прав для изменения конфигурации компьютера.");
-        var context = await connection.QuerySingleOrDefaultAsync<ComputerModelContext>(new CommandDefinition(
+        var context = await connection.QuerySingleOrDefaultWithSqlContextAsync<ComputerModelContext>(new CommandDefinition(
             SQLQueries.SELECT_КомпьютерКонтекстСохранения, new { EquipmentId = equipmentId }, transaction, cancellationToken: ct));
         if (context is not { HasComputerCharacteristics: > 0, ModelId: > 0 })
             throw new EquipmentComputerWriteRejectedException("Конфигурация компьютера недоступна для фактического типа оборудования.");

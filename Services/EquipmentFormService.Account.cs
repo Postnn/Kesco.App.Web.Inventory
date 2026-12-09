@@ -1,3 +1,4 @@
+using Clayzor.Lib.DALC;
 using System.Data;
 using System.Data.Common;
 using Clayzor.Lib.Entities;
@@ -67,7 +68,7 @@ public partial class EquipmentFormService
                     if (string.IsNullOrWhiteSpace(originalLogin) || originalLogin.Length > 50)
                         return null;
 
-                    var row = await connection.QuerySingleOrDefaultAsync<EquipmentAccount>(new CommandDefinition(
+                    var row = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentAccount>(new CommandDefinition(
                         string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             SQLQueries.SELECT_ОборудованиеУчётнаяЗаписьСнимок, ""),
                         new { EquipmentId = equipmentId, Login = new DbString { Value = originalLogin, IsAnsi = true, Length = 50 } },
@@ -97,7 +98,7 @@ public partial class EquipmentFormService
             !actor.HasRole(Роли.Специалист_по_инвентаризации_оборудования))
             throw new EquipmentAccountWriteRejectedException("Недостаточно прав для изменения учётных записей оборудования.");
 
-        var type = await connection.QuerySingleOrDefaultAsync<EquipmentType>(new CommandDefinition(
+        var type = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentType>(new CommandDefinition(
             SQLQueries.SELECT_ОборудованиеТипДляДочернихЗаписей, new { EquipmentId = equipmentId }, transaction,
             cancellationToken: ct));
         if (type is not { MacAddressCount: > 0 })

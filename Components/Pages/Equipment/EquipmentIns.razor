@@ -62,7 +62,7 @@
             }
             if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
-                <MudAlert Severity="Severity.Error" Class="mb-3">
+                <MudAlert Severity="@(_creationResult is null ? Severity.Error : _retainedCreationInput ? Severity.Info : Severity.Warning)" Class="mb-3">
                     @foreach (var line in _validationMessage.Split('\n'))
                     {
                         <div>@line</div>

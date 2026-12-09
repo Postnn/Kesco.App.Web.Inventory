@@ -593,8 +593,13 @@ public partial class EquipmentIns : IAsyncDisposable
                 return;
             if (!await ReadCreationServerStateAsync(actor, principal, version, _pageCts.Token))
                 return;
-            _creationSentSnapshot = Snapshot();
-            var id = await Service.CreateAsync(_model, principal, actor.Id, _pageCts.Token);
+            var submittedScope = await registration.ReadEditorScopeAsync(CreationScope, _pageCts.Token);
+            if (!IsCurrentCreationInput(registration, version)) return;
+            var submitted = _creationSentSnapshot = Snapshot();
+            // The domain insert assigns Id to its argument. Its server result must not alter
+            // the live editor before comparing user input against the submitted snapshot.
+            var request = JsonSerializer.Deserialize<EquipmentEntity>(JsonSerializer.Serialize(_model))!;
+            var id = await Service.CreateAsync(request, principal, actor.Id, _pageCts.Token);
             if (!IsCurrent(version))
                 return;
             if (id <= 0)
@@ -603,48 +608,43 @@ public partial class EquipmentIns : IAsyncDisposable
             _creationResult = new CreationReceipt(id);
             _createdEquipmentId = id;
             _createdEditUrl = editFormUrl is null ? null : BuildEditUrl(editFormUrl, id);
-            var laterInput = _creationSentSnapshot is { } submitted && Snapshot() != submitted;
-            if (laterInput)
+            async Task<bool> PreserveLateInputAsync(bool hasRaw)
             {
-                _creationLateEditorPayload = BuildEditorDraft(_model, _originalSnapshot);
+                var hasTyped = Snapshot() != submitted;
+                if (!hasTyped && !hasRaw) return false;
+
                 _retainedCreationInput = true;
-            }
-            else
-            {
-                _model.Id = id;
-                _originalSnapshot = Snapshot();
-            }
-            await FinishCreationAsync(registration, _pageCts.Token);
-            if (!IsCurrentCreationInput(registration, version)) return;
-            var scope = await registration.ReadEditorScopeAsync(CreationScope, _pageCts.Token);
-            if (!IsCurrentCreationInput(registration, version)) return;
-            if (laterInput || scope.HasRaw)
-            {
-                _retainedCreationInput = laterInput || scope.HasRaw;
-                _validationMessage = $"Оборудование №{id} создано. Более поздний ввод сохранён.";
-                return;
-            }
-            var beforeExit = Snapshot();
-            await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
-            if (!IsCurrent(version))
-                return;
-            if (Snapshot() != beforeExit)
-            {
-                _retainedCreationInput = true;
-                var later = JsonSerializer.Deserialize<EquipmentEntity>(JsonSerializer.Serialize(_model))!;
-                later.Id = 0;
-                _creationLateEditorPayload = BuildEditorDraft(later, _freshOriginal ?? _originalSnapshot);
+                if (hasTyped)
+                    _creationLateEditorPayload = BuildEditorDraft(_model, _originalSnapshot);
                 await FinishCreationAsync(registration, _pageCts.Token);
-                if (IsCurrent(version)) _validationMessage = $"Оборудование №{id} создано. Более поздний ввод сохранён.";
-                return;
+                if (IsCurrentCreationInput(registration, version))
+                    _validationMessage = $"Оборудование №{id} создано. Более поздний ввод сохранён.";
+                return true;
             }
+
+            var scope = await registration.ReadEditorScopeAsync(CreationScope, submittedScope.Revision, _pageCts.Token);
+            if (!IsCurrentCreationInput(registration, version) || await PreserveLateInputAsync(scope.HasRaw)) return;
+            await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
+            if (!IsCurrentCreationInput(registration, version)) return;
+            scope = await registration.ReadEditorScopeAsync(CreationScope, submittedScope.Revision, _pageCts.Token);
+            if (!IsCurrentCreationInput(registration, version) || await PreserveLateInputAsync(scope.HasRaw)) return;
+
+            _model.Id = id;
+            _originalSnapshot = Snapshot();
             await CloseCreationDraftAsync(registration, scope.Revision,
                 closeAfterSave ? CloseAsync : () => NavigateToCreatedAsync(_createdEditUrl!), _pageCts.Token);
         }
         catch (OperationCanceledException) when (!IsCurrent(version)) { }
+        catch (Exception error) when (IsCurrent(version) && _creationResult is null &&
+            error.GetBaseException() is Microsoft.Data.SqlClient.SqlException)
+        {
+            // DbManager already supplied the original SQL details to ClayErrorBar.
+            if (error is EquipmentCreationRejectedException)
+                _creationUncertain = false;
+        }
         catch (EquipmentCreationRejectedException error) when (IsCurrent(version) && _creationResult is null)
         {
-                _creationUncertain = false;
+            _creationUncertain = false;
             _validationMessage = error.Message;
         }
         catch (Exception error) when (IsCurrent(version))

@@ -1,3 +1,4 @@
+using Clayzor.Lib.DALC;
 using System.Data;
 using Clayzor.Lib.Entities;
 using Clayzor.Lib.Entities.Inventory;
@@ -39,13 +40,13 @@ public partial class EquipmentFormService
             if (fresh?.Id != employeeId || !fresh.HasRole(Роли.Специалист_по_инвентаризации_оборудования))
                 throw new EquipmentSoftwareWriteRejectedException("Недостаточно прав для изменения установленного ПО.");
 
-            var type = await connection.QuerySingleOrDefaultAsync<EquipmentType>(new CommandDefinition(
+            var type = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentType>(new CommandDefinition(
                 SQLQueries.SELECT_ОборудованиеТипДляДочернихЗаписей, new { installation.EquipmentId },
                 transaction, cancellationToken: ct));
             if (type is not { HasComputerCharacteristics: > 0 })
                 throw new EquipmentSoftwareWriteRejectedException("Установка ПО недоступна для фактического типа оборудования.");
 
-            var softwareId = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
+            var softwareId = await connection.ExecuteScalarWithSqlContextAsync<int?>(new CommandDefinition(
                 SQLQueries.SELECT_ПрограммноеОборудованиеПоИдентификатору, new { Id = installation.SoftwareId },
                 transaction, cancellationToken: ct));
             if (softwareId is not > 0 || softwareId != installation.SoftwareId)

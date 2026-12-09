@@ -146,16 +146,9 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private bool _loaded;
     private bool _notFound;
     private string? _loadError;
-    private string? _loadErrorDetails;
-    private (string Message, string Details)? _inlineSqlValidation;
     private Clayzor.Lib.Web.Controls.ClayErrorService Errors =>
         Services.GetService<Clayzor.Lib.Web.Controls.ClayErrorService>() ?? new Clayzor.Lib.Web.Controls.ClayErrorService();
 
-    private void ShowSqlValidation(string message, Microsoft.Data.SqlClient.SqlException exception)
-    {
-        _validationMessage = message;
-        _inlineSqlValidation = (message, Errors.PresentInline(exception));
-    }
     private bool _allowNavigation;
     private bool _disposed;
     private int _loadedId = -1;
@@ -501,9 +494,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         _loaded = false;
         _notFound = false;
         _loadError = null;
-        _loadErrorDetails = null;
         _validationMessage = null;
-        _inlineSqlValidation = null;
         _accountsVisible = false;
         ClearAccountSecrets();
         return version;
@@ -710,15 +701,13 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (IsCurrent(version, id) && FindSqlException(ex) is not null)
         {
-            var sql = FindSqlException(ex)!;
             if (reset is null)
             {
                 _model = null;
                 _loadError = "Не удалось загрузить оборудование.";
-                _loadErrorDetails = Errors.PresentInline(sql);
             }
             else if (IsCurrent(reset))
-                ShowSqlValidation("Не удалось перечитать оборудование. Черновик сохранён.", sql);
+                _warningMessage = "Черновик сохранён. Чтобы перечитать оборудование, нажмите «Обновить».";
         }
         finally
         {
@@ -2383,11 +2372,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         return error.InnerException is null ? null : FindSqlException(error.InnerException);
     }
 
-    private static string ErrorDetails(Exception error)
-    {
-        var sql = FindSqlException(error);
-        return sql is null || ReferenceEquals(sql, error) ? error.Message : $"{error.Message} {sql.Message}";
-    }
+    private static string ErrorDetails(Exception error) =>
+        FindSqlException(error) is null ? error.Message : "";
 
     private async Task<EquipmentEditorSaveResult> SaveChildDraftAsync(
         string operationName,
@@ -2402,7 +2388,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     {
         _saving = true;
         _validationMessage = null;
-        _inlineSqlValidation = null;
         var original = OriginalSnapshotModel();
         StateHasChanged();
         try
@@ -2416,7 +2401,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             }
             catch (Exception ex) when (FindSqlException(ex) is not null)
             {
-                return EquipmentEditorSaveResult.Reject($"Команда «{operationName}» не выполнена. {ErrorDetails(ex)}");
+                return EquipmentEditorSaveResult.Reject($"Команда «{operationName}» не выполнена. Ввод сохранён.");
             }
             catch (Exception ex) when (ex is System.Data.SqlTypes.SqlTypeException or InvalidOperationException or UnauthorizedAccessException)
             {
@@ -2532,7 +2517,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var equipmentId = _model.Id;
         _saving = true;
         _validationMessage = null;
-        _inlineSqlValidation = null;
         try
         {
             var url = await Service.GetSimDetailUrlAsync(equipmentId, Configuration["URI_accounting_phone_form"]!);
@@ -3129,7 +3113,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var phonesModified = PhonesModified;
         _saving = true;
         _validationMessage = null;
-        _inlineSqlValidation = null;
         _warningMessage = null;
         StateHasChanged();
         var writeCommitted = false;
@@ -3344,7 +3327,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var version = ++_operationVersion;
         _saving = true;
         _validationMessage = null;
-        _inlineSqlValidation = null;
         StateHasChanged();
         var knownCompletion = false;
         try
