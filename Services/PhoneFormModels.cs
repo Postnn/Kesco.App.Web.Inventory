@@ -101,7 +101,7 @@ public sealed class PhoneSaveResult
     public IReadOnlyList<PhoneValidationIssue> Issues { get; init; } = [];
 }
 
-/// <summary>Подтверждение попытки и уведомление о первой возможной отправке SQL.</summary>
+/// <summary>Подготовка SQL-попытки и уведомление непосредственно перед COMMIT.</summary>
 public sealed record TelSqlBoundary(Func<Task> Prepare, Action Dispatch);
 
 /// <summary>SQL batch и параметры сохранения.</summary>

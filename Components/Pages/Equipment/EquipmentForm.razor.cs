@@ -3575,13 +3575,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     {
         if (_writeOffDate is null)
             return null;
-        if (!ShowWriteOffTime)
-            return _writeOffDate.Value.Date;
         var original = string.IsNullOrEmpty(_originalSnapshot) ? null : JsonNode.Parse(_originalSnapshot);
         if (original?["WriteOffDate"]?.Deserialize<DateTime>() == _writeOffDate &&
-            original?["WriteOffTime"]?.Deserialize<TimeSpan>() == _writeOffTime &&
+            (!ShowWriteOffTime || original?["WriteOffTime"]?.Deserialize<TimeSpan>() == _writeOffTime) &&
             original?["Equipment"]?[nameof(EquipmentEntity.WriteOffAtUtc)]?.Deserialize<DateTime>() is { } originalUtc)
             return originalUtc;
+
+        if (!ShowWriteOffTime)
+            return _writeOffDate.Value.Date;
 
         var milliseconds = await JS.InvokeAsync<long>(
             "clayGridTimeZone.localDateTimeToUtcMilliseconds", _pageCts.Token,

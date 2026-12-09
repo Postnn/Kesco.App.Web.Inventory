@@ -390,9 +390,22 @@ public partial class TerritorialEntityForm
         bool Current() => generation == EditorGeneration && !Lifetime.IsCancellationRequested && _id == id && Access.PhoneInsert;
         try
         {
-            await JS.InvokeVoidAsync("clayFormWindow.registerRefresh", Lifetime, FormKey, _refreshReference ??= DotNetObjectReference.Create(this));
+            if (_refreshReference is null)
+            {
+                var reference = DotNetObjectReference.Create(this);
+                try
+                {
+                    await JS.InvokeVoidAsync("clayFormWindow.registerRefresh", Lifetime, _refreshRegistrationId, reference);
+                    _refreshReference = reference;
+                }
+                catch
+                {
+                    reference.Dispose();
+                    throw;
+                }
+            }
             if (Current() && !await WindowService.OpenAsync(Navigation.ToAbsoluteUri(TerritorialEntityRoutes.PhoneCreate(id)).AbsoluteUri,
-                    "territory-phone-code", Lifetime) && Current())
+                    "territory-phone-code", Lifetime, refreshRegistrationId: _refreshRegistrationId) && Current())
                 Message = "Браузер заблокировал окно телефонного кода.";
         }
         catch (Exception e) when (e is JSException or InvalidOperationException or OperationCanceledException)
@@ -401,22 +414,30 @@ public partial class TerritorialEntityForm
         }
     }
 
+    private readonly string _refreshRegistrationId = Guid.NewGuid().ToString("N");
     private DotNetObjectReference<TerritorialEntityForm>? _refreshReference;
 
     /// <summary>Перечитывает только телефонные коды после сохранения дочерней карточки.</summary>
     [JSInvokable]
-    public Task RefreshFromChildAsync() => InvokeAsync(async () =>
+    public async Task<bool> RefreshFromChildAsync()
     {
-        if (_phoneGrid is not null)
-            await _phoneGrid.RefreshFromChildAsync();
-    });
+        var refreshed = false;
+        await InvokeAsync(async () =>
+        {
+            var generation = EditorGeneration;
+            if (_phoneGrid is { } grid)
+                refreshed = await grid.RefreshFromChildAsync() &&
+                    generation == EditorGeneration && ReferenceEquals(grid, _phoneGrid);
+        });
+        return refreshed;
+    }
 
     /// <inheritdoc />
     public override async ValueTask DisposeAsync()
     {
         if (_refreshReference is not null)
         {
-            try { await JS.InvokeVoidAsync("clayFormWindow.unregisterRefresh", FormKey); }
+            try { await JS.InvokeVoidAsync("clayFormWindow.unregisterRefresh", _refreshRegistrationId); }
             catch (JSDisconnectedException) { }
             _refreshReference.Dispose();
         }

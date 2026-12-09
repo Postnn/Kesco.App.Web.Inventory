@@ -157,7 +157,7 @@ public partial class Tel
     private static Guid SqlAttemptId(TelWriteProgress? progress) => Guid.TryParse(progress?.AttemptId, out var id) && id != Guid.Empty
         ? id : throw new InvalidOperationException("Идентификатор SQL-попытки телефонного номера не подтверждён.");
 
-    private TelSqlBoundary SqlBoundary(PhoneSaveRequest request, int version, Action onDispatch,
+    private TelSqlBoundary SqlBoundary(PhoneSaveRequest request, int version, Action onCommitStarting,
         Func<IReadOnlyList<PhoneSyncOperation>> postSqlPlan) => new(
         async () =>
         {
@@ -174,7 +174,7 @@ public partial class Tel
         {
             if (!IsTelWriteCurrent(version))
                 throw new OperationCanceledException();
-            onDispatch();
+            onCommitStarting();
         });
 
     private async Task<bool> RunJournaledAtsAsync(Employee actor, bool beforeSql, int version)
@@ -266,13 +266,13 @@ public partial class Tel
         _ => "Команда АТС выполнена.",
     };
 
-    private async Task HandleSqlRejectionAsync(bool dispatched)
+    private async Task HandleSqlRejectionAsync(bool commitStarted)
     {
         if (_telProgress is not { } progress || _telJournal is not { } registration)
             return;
-        if (dispatched || progress.PreEffect)
+        if (commitStarted || progress.PreEffect)
         {
-            await MarkTelManualAsync(progress with { SqlConfirmed = false, SqlRejected = !dispatched });
+            await MarkTelManualAsync(progress with { SqlConfirmed = false, SqlRejected = !commitStarted });
             return;
         }
         _telProgress = null;

@@ -60,13 +60,19 @@ window.clayModelEquipmentForm = {
         container?.querySelector("input:not(:disabled):not([readonly])")?.focus();
     },
 
-    refreshOpener() {
+    async refreshOpener(requireScopedParent = false) {
         try {
-            if (!window.opener || window.opener.closed || typeof window.opener.refresh !== "function") return null;
-            window.opener.refresh();
-            return true;
+            const opener = window.opener;
+            if (!opener || opener.closed) return null;
+            const scoped = await opener.clayFormWindow?.refreshOpenedChild?.(window);
+            if (scoped != null) return scoped;
+            if (requireScopedParent) return false;
+            if (typeof opener.refresh !== "function") return null;
+            const completion = opener.refresh();
+            if (typeof completion?.then === "function") return (await completion) !== false;
+            return completion === true;
         } catch (_) {
-            // Родительское окно может быть в другом origin; его обновление необязательно.
+            // Ошибка может возникнуть непосредственно при вызове либо после запуска обновления.
             return false;
         }
     },

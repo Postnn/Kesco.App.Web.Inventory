@@ -547,16 +547,30 @@ public partial class Net : IAsyncDisposable
             if (!IsCurrent(version, model.Id))
                 return;
 
+            var expectsParent = !string.IsNullOrEmpty(ParentIdp) || !string.IsNullOrEmpty(ParentId) ||
+                !string.IsNullOrEmpty(ParentName);
+            bool? refreshed;
             try
             {
-                var refreshed = await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
-                if (refreshed == false && IsCurrent(version, model.Id))
-                    _parentRefreshWarning = "Изменения сохранены, но родительский грид не обновлён. Обновите его при следующем открытии.";
+                refreshed = expectsParent
+                    ? await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", _pageCts.Token, true)
+                    : await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException)
             {
+                refreshed = false;
+            }
+            if (!IsCurrent(version, model.Id))
+                return;
+            if (refreshed == false || refreshed is null && expectsParent)
+            {
+                // SQL уже подтвердил запись. Перечитываем собственные данные и не закрываем
+                // окно, пока предупреждение о необновлённом родителе не стало видно.
+                if (closeAfterSave)
+                    await LoadAsync(model.Id, version, submitted);
                 if (IsCurrent(version, model.Id))
                     _parentRefreshWarning = "Изменения сохранены, но родительский грид не обновлён. Обновите его при следующем открытии.";
+                return;
             }
 
             if (!closeAfterSave || !IsCurrentSave(model, version))

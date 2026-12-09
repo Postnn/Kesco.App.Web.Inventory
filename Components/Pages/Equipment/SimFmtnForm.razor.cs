@@ -248,12 +248,18 @@ public partial class SimFmtnForm
     {
         var context = (EditorGeneration, Id, Employee: CurrentUser?.Id);
         var token = Lifetime;
+        var expectsParent = ParentPage is not null || ParentId is not null || ParentName is not null;
         bool? refreshed;
-        try { refreshed = await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", token); }
+        try
+        {
+            refreshed = expectsParent
+                ? await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", token, true)
+                : await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", token);
+        }
         catch (Exception ex) when (ex is JSException or InvalidOperationException) { refreshed = false; }
         if (token.IsCancellationRequested || context != (EditorGeneration, Id, CurrentUser?.Id))
             return false;
-        if (refreshed == true || refreshed is null && ParentPage is null && ParentId is null && ParentName is null)
+        if (refreshed == true || refreshed is null && !expectsParent)
             return true;
         Message = "Операция подтверждена. Не удалось обновить родительский список. Обновите его вручную.";
         var proceed = await ConfirmAsync("Сообщение", $"{Message} Продолжить?");

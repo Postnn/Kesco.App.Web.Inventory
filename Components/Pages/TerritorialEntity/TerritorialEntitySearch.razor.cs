@@ -1,3 +1,4 @@
+using System.Globalization;
 using Clayzor.Lib.DALC;
 using Clayzor.Lib.Entities.Inventory;
 using Clayzor.Lib.Entities;
@@ -29,6 +30,11 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     [SupplyParameterFromQuery(Name = "requestId")] public string? RequestId { get; set; }
     /// <summary>Origin ожидающего окна. Принимается только точный origin данного приложения.</summary>
     [SupplyParameterFromQuery(Name = "returnOrigin")] public string? ReturnOrigin { get; set; }
+
+    /// <summary>Код территории из общей ссылки вложенного грида.</summary>
+    [SupplyParameterFromQuery(Name = "sharedArea")] public string? SharedArea { get; set; }
+    /// <summary>Вкладка вложенного грида из общей ссылки.</summary>
+    [SupplyParameterFromQuery(Name = "sharedPane")] public string? SharedPane { get; set; }
 
     [Inject] private DbManager Db { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
@@ -203,6 +209,11 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                     System.Text.Encoding.UTF8.GetBytes(Navigation.Uri)));
                 _windowViewKey = $"territory-view:{CurrentUser.Id}:{contextHash}";
             }
+            if (ReturnMode is null && (SharedArea is not null || SharedPane is not null))
+            {
+                await RestoreSharedPaneAsync(roots, generation);
+            }
+            else
             {
                 var state = _windowViewKey is null ? await TerritorialEntityData.LoadViewStateAsync(Db, _clid, _lifetime.Token)
                     : TerritoryViewState.Read(await JS.InvokeAsync<string?>("sessionStorage.getItem", _lifetime.Token, _windowViewKey));
@@ -305,12 +316,48 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         await SavePaneAsync();
     }
 
+    private async Task RestoreSharedPaneAsync(IReadOnlyList<int>? roots, long generation)
+    {
+        if (!int.TryParse(SharedArea, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
+            id <= 0 || SharedPane is not ("phone" or "children"))
+        {
+            _message = "Некорректная область общей ссылки.";
+            return;
+        }
+        var allowed = await TerritorialEntityData.SelectionInScopeAsync(Db, [id], roots, _lifetime.Token);
+        if (!IsCurrent(generation)) return;
+        var row = allowed ? await TerritorialEntityData.FindTerritoryAsync(Db, id, _lifetime.Token) : null;
+        if (!IsCurrent(generation)) return;
+        if (row is null)
+        {
+            _message = "Территория из общей ссылки недоступна.";
+            return;
+        }
+        _active = ToPaneNode(row);
+        _phoneCodes = SharedPane == "phone";
+        if (IsCity(_active) && !_phoneCodes)
+        {
+            ResetNode();
+            _message = "Список дочерних территорий для выбранной территории недоступен.";
+            return;
+        }
+        _viewState = new(null, id, _phoneCodes);
+        UpdateGrid(id);
+    }
+
     private void UpdateGrid(int id)
     {
         var query = _phoneCodes ? Запросы.Телефонные_коды : Запросы.Территории;
         var key = $"{(int)query}:{id}";
         if (_gridKey == key) return;
         _gridKey = key;
+        var shareContext = new Dictionary<string, string>
+        {
+            ["sharedArea"] = id.ToString(CultureInfo.InvariantCulture),
+            ["sharedPane"] = _phoneCodes ? "phone" : "children",
+        };
+        if (TerritorialEntityRoutes.TryRoots(RootIds, Root, Parent, out var roots) && roots is not null)
+            shareContext["rootids"] = string.Join(',', roots.Select(root => root.ToString(CultureInfo.InvariantCulture)));
         _gridOptions = new ClayGridOptions
         {
             Id = _phoneCodes ? "territorial-phone-code-list" : "territorial-entity-list",
@@ -319,6 +366,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
             DynamicContext = _phoneCodes
                 ? new(TerritorialEntityRoutes.PhoneListContext, "КодТерритории", id, "areaid")
                 : new(0, "Parent", id, "parent"),
+            SharedHostContext = shareContext,
             ShowTitle = false,
             ShowPagination = true,
             FilterTrayExpandedByDefault = true,
@@ -364,8 +412,8 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         {
             await EnsureRefreshRegistrationAsync();
             if (!IsCurrent(generation)) return;
-            if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(route).AbsoluteUri, window, _lifetime.Token) &&
-                IsCurrent(generation)) _message = "Браузер заблокировал окно территории.";
+            if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(route).AbsoluteUri, window, _lifetime.Token,
+                    refreshRegistrationId: _registrationId) && IsCurrent(generation)) _message = "Браузер заблокировал окно территории.";
         }
         catch (OperationCanceledException) when (!IsCurrent(generation)) { }
         catch (Exception ex) when (ex is JSException or InvalidOperationException)
@@ -587,10 +635,8 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
             if (_gridKey is not { } gridKey || gridKey != previousGridKey) return;
             expectedGridKey = gridKey;
             if (!IsCurrent(generation) || !ReferenceEquals(active, _active) || _gridKey != gridKey) return;
-            if (_metadataGrid is null)
+            if (_metadataGrid is null || !await _metadataGrid.RefreshFromChildAsync())
                 SetPaneRefreshError(generation, active, gridKey);
-            else
-                await _metadataGrid.RefreshFromChildAsync();
         }
         catch (Exception)
         {
@@ -607,12 +653,19 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
 
     /// <summary>Обновляет дерево и данные выбранной территории в вызвавшем окне после сохранения карточки.</summary>
     [JSInvokable]
-    public Task RefreshFromChildAsync() => InvokeAsync(async () =>
+    public async Task<bool> RefreshFromChildAsync()
     {
-        var generation = _generation;
-        await RefreshViewAsync(generation, reloadTree: true);
-        if (IsCurrent(generation)) StateHasChanged();
-    });
+        var refreshed = false;
+        await InvokeAsync(async () =>
+        {
+            var generation = _generation;
+            await RefreshViewAsync(generation, reloadTree: true);
+            if (!IsCurrent(generation)) return;
+            refreshed = _tree is not null && _treeRefreshError is null && _paneRefreshError is null;
+            StateHasChanged();
+        });
+        return refreshed;
+    }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()

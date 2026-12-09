@@ -1,3 +1,4 @@
+using System.Globalization;
 using Clayzor.Lib.DALC;
 using Clayzor.Lib.Entities;
 using Clayzor.Lib.Entities.Inventory;
@@ -44,6 +45,9 @@ public partial class TypeEquipmentMenu : IDisposable
         },
     };
 
+    /// <summary>Выбор типа, восстановленный из общей ссылки правого списка моделей.</summary>
+    [SupplyParameterFromQuery(Name = "sharedType")] public string? SharedType { get; set; }
+
     [Inject] private DbManager Db { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
 
@@ -87,6 +91,7 @@ public partial class TypeEquipmentMenu : IDisposable
             _types = rows.ToArray();
             _typesOptions.PageSize = Math.Max(1000, _types.Length);
             _typesLoaded = true;
+            RestoreSharedSelection();
         }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception)
@@ -175,6 +180,16 @@ public partial class TypeEquipmentMenu : IDisposable
             : new DistinctValuesResult { Values = nonBlank, HasBlanks = hasBlanks, TotalDistinct = nonBlank.Length };
     }
 
+    private void RestoreSharedSelection()
+    {
+        if (SharedType is null) return;
+        if (int.TryParse(SharedType, NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
+            _types.FirstOrDefault(type => type.Id == id) is { } selected)
+            SelectType(selected);
+        else
+            _error = "Тип оборудования из общей ссылки недоступен.";
+    }
+
     private bool IsSelected(EquipmentType type) => _selected?.Id == type.Id;
     private string? GetTypeRowClass(EquipmentType type) => IsSelected(type) ? "type-equipment-selected" : null;
 
@@ -190,6 +205,10 @@ public partial class TypeEquipmentMenu : IDisposable
             Dynamic = true,
             DynamicGridId = (int)Запросы.Модели_оборудования,
             DynamicContext = new(ModelSettingsClientId, EquipmentType.IdColumnName, current.Id, "codetype"),
+            SharedHostContext = new Dictionary<string, string>
+            {
+                ["sharedType"] = current.Id.ToString(CultureInfo.InvariantCulture),
+            },
             ShowTitle = false,
             ShowPagination = true,
             FilterTrayExpandedByDefault = true,
