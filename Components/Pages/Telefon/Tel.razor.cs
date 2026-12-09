@@ -923,7 +923,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         if (_model is null || CurrentUser is not { } actor || !_loaded || !_canEdit || _loading || _saving || _versionConflict || TelWriteBlocked || HasPendingSync) return;
         var version = ++_operationVersion;
         var model = _model;
-        var dispatched = false;
+        var commitStarted = false;
         _saving = true;
         _validationMessage = null;
         _warningMessage = _informationMessage = null;
@@ -997,7 +997,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
             if (!await RunJournaledAtsAsync(actor, beforeSql: true, version) || !IsCurrent(version))
                 return;
             var result = await Service.SaveAsync(request, await ReadPrincipalAsync(), actor.Id, CurrentSqlAttemptId(),
-                SqlBoundary(request, version, () => dispatched = true,
+                SqlBoundary(request, version, () => commitStarted = true,
                     () => PhoneSyncPlanner.Build(request, originalStation, currentStation).Except(preSaveOperations).ToArray()));
             if (!result.Saved)
             {
@@ -1024,7 +1024,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (IsTelJournalError(ex) || ex is Microsoft.Data.SqlClient.SqlException or UnauthorizedAccessException)
         {
-            await ReportTelWriteExceptionAsync((dispatched && ex is not TelSqlRejectedException));
+            await ReportTelWriteExceptionAsync((commitStarted && ex is not TelSqlRejectedException));
             if (IsCurrent(version) && _telProgress is null && !ClayErrorService.IsSqlFailure(ex))
                 _validationMessage = ex.Message;
         }
@@ -1042,12 +1042,12 @@ public partial class Tel : IDisposable, IAsyncDisposable
         return identity?.IsAuthenticated == true ? identity.Name : null;
     }
 
-    private async Task ReportTelWriteExceptionAsync(bool dispatched)
+    private async Task ReportTelWriteExceptionAsync(bool commitStarted)
     {
         if (_telProgress is { Stage: TelWriteStage.PreAtsDispatching or TelWriteStage.PostAtsDispatching } progress)
             await MarkTelManualAsync(progress);
         else if (_telProgress is { SqlConfirmed: false })
-            await HandleSqlRejectionAsync(dispatched);
+            await HandleSqlRejectionAsync(commitStarted);
         else
             UpdateTelJournalNotice();
     }
@@ -1165,7 +1165,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
             TelWriteBlocked || HasPendingSync)
             return;
         var version = ++_operationVersion;
-        var dispatched = false;
+        var commitStarted = false;
         _saving = true;
         _validationMessage = null;
         _warningMessage = _informationMessage = null;
@@ -1195,7 +1195,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
             if (!await RunJournaledAtsAsync(actor, beforeSql: true, version) || !IsCurrent(version))
                 return;
             await Service.DeleteAsync(persisted.Phone, await ReadPrincipalAsync(), actor.Id, CurrentSqlAttemptId(),
-                SqlBoundary(request, version, () => dispatched = true, () => operations.Except(pre).ToArray()));
+                SqlBoundary(request, version, () => commitStarted = true, () => operations.Except(pre).ToArray()));
             _deleted = true;
             await SaveTelProgressAsync(_telProgress! with
             {
@@ -1209,7 +1209,7 @@ public partial class Tel : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (IsTelJournalError(ex) || ex is InvalidOperationException or UnauthorizedAccessException or Microsoft.Data.SqlClient.SqlException)
         {
-            await ReportTelWriteExceptionAsync((dispatched && ex is not TelSqlRejectedException));
+            await ReportTelWriteExceptionAsync((commitStarted && ex is not TelSqlRejectedException));
             if (IsCurrent(version) && _telProgress is null && !ClayErrorService.IsSqlFailure(ex))
                 _validationMessage = ex.Message;
         }

@@ -19,6 +19,10 @@ public sealed class InventoryMenuLink
 /// <summary>Формирует URL меню Inventory по подтверждённым legacy-правилам.</summary>
 public static class InventoryMenuUrlBuilder
 {
+    /// <summary>Разрешает маршрут известной карточки относительно базового пути Inventory.</summary>
+    internal static string BuildInternalCardLink(string applicationBaseUri, string route, int id)
+        => new Uri(new Uri(applicationBaseUri), FormattableString.Invariant($"{route.TrimStart('/')}?id={id}")).AbsoluteUri;
+
     /// <summary>Строит ссылку обычного запроса: внутренний ?id= либо внешний idQuery=.</summary>
     /// <param name="applicationBaseUri">Фактический NavigationManager.BaseUri с учетом вложенного приложения.</param>
     public static InventoryMenuLink BuildQueryLink(

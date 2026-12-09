@@ -435,8 +435,8 @@ public partial class BeelineParamsForm
             }
 
             var id = original.EquipmentId.Value;
-            if (!await Windows.OpenAsync(Navigation.ToAbsoluteUri($"/Equipment/EquipmentForm?id={id}").AbsoluteUri,
-                    $"beeline-sim-{id}", ct) && revision == _simRevision)
+            var url = InventoryMenuUrlBuilder.BuildInternalCardLink(Navigation.BaseUri, "Equipment/EquipmentForm", id);
+            if (!await Windows.OpenAsync(url, $"beeline-sim-{id}", ct) && revision == _simRevision)
                 Message = "Браузер не открыл отдельное окно оборудования.";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

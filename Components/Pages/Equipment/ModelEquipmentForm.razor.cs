@@ -4,6 +4,7 @@ using Clayzor.Lib.Web.Controls.Components;
 using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Components.Select;
 using Clayzor.Lib.Web.Controls.Services;
+using Kesco.App.Web.Inventory.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -551,7 +552,7 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
                 return;
             _allowNavigation = true;
             _loadedKey = (id, 0);
-            Navigation.NavigateTo($"/Equipment/ModelEquipmentForm?id={id}", replace: true);
+            Navigation.NavigateTo(InventoryMenuUrlBuilder.BuildInternalCardLink(Navigation.BaseUri, "Equipment/ModelEquipmentForm", id), replace: true);
         }
     }
 
@@ -659,7 +660,9 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
     private async Task OpenPhoneTemplateAsync()
     {
         if (_model is not null)
-            await JS.InvokeVoidAsync("clayOpen", $"/Equipment/PhoneTemplateForm?id={_model.Id}", "_blank");
+            await JS.InvokeVoidAsync("clayOpen",
+                InventoryMenuUrlBuilder.BuildInternalCardLink(Navigation.BaseUri, "Equipment/PhoneTemplateForm", _model.Id),
+                "_blank");
     }
 
     private string GetConfiguredUrl(string key) => Configuration[key] is { Length: > 0 } url

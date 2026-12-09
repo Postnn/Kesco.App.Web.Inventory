@@ -158,12 +158,20 @@ public partial class EquipmentForm
             if (reconciling) _warningMessage = null;
             return;
         }
+        if (attempt.PlanningError is { } planningError)
+        {
+            _warningMessage = planningError;
+            return;
+        }
+
         var incomplete = attempt.Operations.Where(step => step.Phase != PhoneSyncPhase.Succeeded).ToArray();
         if (incomplete.Length == 0)
         {
             _warningMessage = null;
             if (completedNow)
-                ShowStatus("Настройка оборудования выполнена.");
+                ShowStatus(attempt.Operations.Count == 0
+                    ? "Изменения в настройке АТС не требуются."
+                    : "Настройка оборудования выполнена.");
             return;
         }
 

@@ -633,11 +633,12 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
 
     protected async Task RefreshOpenerAsync()
     {
-        try { await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", Lifetime); }
-        catch (Exception e) when (e is JSException or InvalidOperationException)
-        {
+        var generation = EditorGeneration;
+        bool? refreshed;
+        try { refreshed = await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", Lifetime); }
+        catch (Exception e) when (e is JSException or InvalidOperationException) { refreshed = false; }
+        if (refreshed == false && generation == EditorGeneration && !Lifetime.IsCancellationRequested)
             Message = "Операция подтверждена. Обновить родительское окно не удалось.";
-        }
     }
 
     protected async Task<bool> ConfirmAsync(string title, string message)
