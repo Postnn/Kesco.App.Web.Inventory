@@ -1579,7 +1579,12 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                         editor.AcceptFreshResetPassword(pending.Password);
                     pendingCredential = null;
                 },
-                discardFreshCancellationState: () => pendingCredential = null);
+                discardFreshCancellationState: () => pendingCredential = null,
+                resolveCommittedPresence: component =>
+                    component is EquipmentAccountDialog { OriginalLogin: { Length: > 0 } login, OriginalVersion: { Length: > 0 } } editor &&
+                    editor.EquipmentId == equipmentId
+                        ? Service.CreateAccountPresence(equipmentId, login, Configuration[EquipmentFormService.AccountPresenceKeySetting])
+                        : null);
         }
         finally { pendingCredential = null; }
 
@@ -1757,7 +1762,12 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             "Компьютер", parameters, new DialogOptionsEx { MaxWidth = MaxWidth.Small, FullWidth = true },
             openingContext: opening, presence: opening.EquipmentId > 0 && expectedExisting
                 ? Service.CreateComputerPresence(opening.EquipmentId, openedDay, expectedModelId) : null,
-            readFreshCancellationState: ReadComputerCancellationStateAsync, newCancellationRecord: !expectedExisting);
+            readFreshCancellationState: ReadComputerCancellationStateAsync, newCancellationRecord: !expectedExisting,
+            resolveCommittedPresence: component =>
+                component is EquipmentComputerDialog { ExpectedExisting: true } editor && editor.ChangedAt != default &&
+                editor.EquipmentId == opening.EquipmentId && editor.Date.Date == openedDay
+                    ? Service.CreateComputerPresence(opening.EquipmentId, openedDay, expectedModelId)
+                    : null);
 
         async Task<EquipmentEditorSaveResult> SaveAndAdvanceBaselineAsync(EquipmentComputerSnapshot snapshot)
         {
@@ -1886,7 +1896,11 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                         editor.AcceptFreshResetSecrets(pending.Secrets, pending.CustomerType);
                     pendingReset = null;
                 },
-                discardFreshCancellationState: () => pendingReset = null);
+                discardFreshCancellationState: () => pendingReset = null,
+                resolveCommittedPresence: component =>
+                    component is EquipmentSimDialog { HasExisting: true, OriginalVersion: { Length: > 0 } } editor &&
+                    editor.EquipmentId == opening.EquipmentId
+                        ? Service.CreateSimPresence(opening.EquipmentId) : null);
         }
         finally { pendingReset = null; }
 
@@ -3930,7 +3944,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         bool newCancellationRecord = false,
         Action<ComponentBase?, string>? acceptFreshCancellationState = null,
         Action? discardFreshCancellationState = null,
-        Func<EquipmentDraftState, string?, bool>? prepareCancellationEnvelope = null) where T : ComponentBase
+        Func<EquipmentDraftState, string?, bool>? prepareCancellationEnvelope = null,
+        Func<ComponentBase?, EquipmentChildPresence?>? resolveCommittedPresence = null) where T : ComponentBase
     {
         if (_activeEditorContext is null && _restoredEditorState is not null &&
             _activeEditor is { Kind: nameof(EquipmentSoftwareDialog) or nameof(EquipmentComputerDialog)
@@ -4044,6 +4059,10 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             {
                 DraftState = draftStateToRestore,
                 Cancellation = cancellation,
+                ResolveCommittedPresence = resolveCommittedPresence is null ? null : () =>
+                    ReferenceEquals(_activeEditorContext, editorContext) && IsCurrent(openingContext)
+                        ? BindChildPresence(resolveCommittedPresence(editorContext?.Component), openingContext)
+                        : null,
                 DraftChanged = async _ =>
                 {
                     if (ReferenceEquals(_activeEditorContext, editorContext) && IsCurrentCore(openingContext))

@@ -26,6 +26,23 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
     private IDialogReference? _cancelChoiceDialog;
     private bool _committedBaselineUnavailable;
     private bool _acceptedWrite;
+    private CommittedSubmission? _unrebasedSubmission;
+
+    private sealed record CommittedSubmission(string Typed, SensitiveInputState? Sensitive, Func<bool>? SensitiveChanged);
+
+    /// <summary>Блокирует поля во время записи и при подтверждённой записи без свежей версии.</summary>
+    protected bool EditorInputLocked => _saving || CancelPending || _committedBaselineUnavailable;
+
+    /// <summary>Предупреждение о сохранении выводится вне заблокированных полей.</summary>
+    protected RenderFragment CommittedBaselineNotice => builder =>
+    {
+        if (!_committedBaselineUnavailable) return;
+        builder.OpenComponent<MudAlert>(0);
+        builder.AddAttribute(1, nameof(MudAlert.Severity), Severity.Warning);
+        builder.AddAttribute(2, nameof(MudAlert.ChildContent), (RenderFragment)(content =>
+            content.AddContent(0, "Запись сохранена, но не удалось принять сохранённую версию. Закройте и откройте редактор заново.")));
+        builder.CloseComponent();
+    };
 
     /// <summary>Параметры сохранения с продолжением редактирования.</summary>
     protected static ClayToolbarButtonOptions ApplyButtonOptions { get; } = new() { Text = "Применить" };
@@ -92,10 +109,16 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
     [Parameter]
     public ClayPresenceTarget? PresenceTarget { get; set; }
 
+    private (EquipmentEditorContext Context, ClayPresenceTarget Target)? _committedPresence;
+
+    /// <summary>Присутствие при открытии или после принятия присвоенного сервером ключа.</summary>
+    protected ClayPresenceTarget? ActivePresenceTarget =>
+        _committedPresence is { } accepted && ReferenceEquals(accepted.Context, EditorContext) ? accepted.Target : PresenceTarget;
+
     /// <summary>Отображает присутствие в актуальном редакторе.</summary>
     protected RenderFragment EditorPresence => builder =>
     {
-        if (!IsEditorCurrent() || PresenceTarget is not { } target)
+        if (!IsEditorCurrent() || ActivePresenceTarget is not { } target)
             return;
 
         builder.OpenComponent<ClayPresencePanel>(0);
@@ -123,7 +146,12 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
     {
         if (_saving || CancelPending || !IsEditorCurrent())
             return;
-        if (_committedBaselineUnavailable || EditorContext is not { Cancellation: { } cancellation } context)
+        if (_committedBaselineUnavailable)
+        {
+            await CloseWithoutCommittedBaselineAsync();
+            return;
+        }
+        if (EditorContext is not { Cancellation: { } cancellation } context)
         {
             Cancel();
             return;
@@ -391,9 +419,70 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
     public void Dispose()
     {
         _disposed = true;
+        _unrebasedSubmission = null;
         _cancelChoiceDialog?.Close(DialogResult.Cancel());
         _ = ResetSensitiveWatchAsync();
     }
+
+    private async Task CloseWithoutCommittedBaselineAsync()
+    {
+        if (_unrebasedSubmission is not { } sent || EditorContext is not { } context)
+            return;
+        bool Current() => IsEditorCurrent() && ReferenceEquals(EditorContext, context) &&
+            ReferenceEquals(_unrebasedSubmission, sent);
+        CancelPending = true;
+        try
+        {
+            var changed = context.CaptureDraftState() != sent.Typed || sent.SensitiveChanged?.Invoke() == true;
+            if (!changed)
+            {
+                try
+                {
+                    if (sent.Sensitive is { } original)
+                    {
+                        var current = await ReadSensitiveInputStateAsync();
+                        changed = current is null || current.Revision != original.Revision || current.Composing;
+                    }
+                    if (!changed && context.Cancellation is { } cancellation)
+                    {
+                        var scope = await cancellation.ReadScope();
+                        changed = scope is null || scope.HasRaw;
+                    }
+                }
+                catch (Exception error) when (IsRawRestoreFailure(error)) { changed = true; }
+            }
+            if (!Current()) return;
+
+            if (changed || context.CaptureDraftState() != sent.Typed || sent.SensitiveChanged?.Invoke() == true)
+            {
+                var parameters = new DialogParameters<ClayEditorCancelDialog>
+                {
+                    { x => x.Message, "Первая запись сохранена. Более поздние изменения не отправлены. Закрыть редактор без этих изменений?" },
+                    { x => x.ContinueText, "Оставить окно открытым" },
+                    { x => x.AllowReset, false },
+                };
+                var prompt = await CancellationDialogs.ShowExAsync<ClayEditorCancelDialog>(
+                    "Несохранённые изменения", parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
+                if (!Current())
+                {
+                    prompt.Close(DialogResult.Cancel());
+                    return;
+                }
+                _cancelChoiceDialog = prompt;
+                if (await prompt.Result is not { Canceled: false, Data: ClayEditorCancelChoice.CloseWithoutSaving } || !Current())
+                    return;
+            }
+            Cancel();
+        }
+        finally
+        {
+            _cancelChoiceDialog = null;
+            CancelPending = false;
+        }
+    }
+
+    /// <summary>Сравнивает секреты текущего ввода с отправленными, исключительно в памяти редактора.</summary>
+    protected virtual Func<bool>? TrackUnsubmittedSensitiveInput(TDraft draft) => null;
 
     /// <summary>Сохраняет ввод и закрывает диалог либо подтверждает новое состояние для редактирования.</summary>
     protected async Task ApplyAsync(TDraft draft, Func<string?> validate, bool closeAfterSave = true)
@@ -414,11 +503,12 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
             var context = EditorContext;
             context?.EnsureCurrent();
             var submitted = closeAfterSave ? null : context?.CaptureDraftState();
+            var sensitiveChanged = closeAfterSave ? null : TrackUnsubmittedSensitiveInput(draft);
             var sensitive = closeAfterSave ? null : await ReadSensitiveInputStateAsync();
             if (!IsEditorCurrent() || !ReferenceEquals(context, EditorContext))
                 return;
             if (!closeAfterSave && (context?.Cancellation is null || submitted is null ||
-                context.CaptureDraftState() != submitted || sensitive is { Composing: true }))
+                context.CaptureDraftState() != submitted || sensitiveChanged?.Invoke() == true || sensitive is { Composing: true }))
             {
                 _error = "Не удалось подтвердить исходное состояние редактора. Запись не отправлена.";
                 return;
@@ -433,11 +523,12 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
                 {
                     _acceptedWrite = true;
                     // Даже при отказе повторного чтения запись уже совершена; её нельзя посылать снова.
-                    _saveBlocked = _committedBaselineUnavailable = true;
-                    if (await AcceptCommittedBaselineAsync(context!, submitted!, sensitive))
-                        _saveBlocked = _committedBaselineUnavailable = false;
-                    else
-                        _error = "Запись сохранена, но не удалось принять сохранённую версию. Закройте и откройте редактор заново.";
+                    _saveBlocked = true;
+                    var sent = _unrebasedSubmission = new CommittedSubmission(submitted!, sensitive, sensitiveChanged);
+                    var accepted = await AcceptCommittedBaselineAsync(context!, sent);
+                    _committedBaselineUnavailable = _saveBlocked = !accepted;
+                    if (accepted)
+                        _unrebasedSubmission = null;
                 }
                 return;
             }
@@ -454,13 +545,13 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
         }
     }
 
-    private async Task<bool> AcceptCommittedBaselineAsync(
-        EquipmentEditorContext context, string submitted, SensitiveInputState? submittedSensitive)
+    private async Task<bool> AcceptCommittedBaselineAsync(EquipmentEditorContext context, CommittedSubmission sent)
     {
         if (context.Cancellation is not { } cancellation)
             return false;
-        bool Current() => IsEditorCurrent() && ReferenceEquals(EditorContext, context) &&
-            context.CaptureDraftState() == submitted;
+        bool SameEditorSnapshot() => IsEditorCurrent() && ReferenceEquals(EditorContext, context) &&
+            context.CaptureDraftState() == sent.Typed;
+        bool Current() => SameEditorSnapshot() && sent.SensitiveChanged?.Invoke() != true;
         long? lease = null;
         var accepted = false;
         try
@@ -471,19 +562,22 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
 
             var scope = await cancellation.ReadScope();
             if (scope is null || scope.HasRaw || !Current()) return false;
-            if (submittedSensitive is { } sent)
+            if (sent.Sensitive is { } original)
             {
                 var current = await ReadSensitiveInputStateAsync();
-                if (current is null || current.Revision != sent.Revision || current.Composing ||
+                if (current is null || current.Revision != original.Revision || current.Composing ||
                     (lease = await FreezeSensitiveInputAsync(current.Revision)) is null)
                     return false;
             }
-            if (!Current() || !await cancellation.Replace(scope.Revision, submitted, fresh, () => CheckSensitiveLeaseAsync(lease)) ||
-                !Current())
+            if (!Current() || !await cancellation.Replace(scope.Revision, sent.Typed, fresh,
+                    () => sent.SensitiveChanged?.Invoke() == true ? Task.FromResult(false) : CheckSensitiveLeaseAsync(lease)) ||
+                !SameEditorSnapshot())
                 return false;
 
             context.RestoreDraftState(fresh);
             OnDraftStateRestored();
+            if (context.ResolveCommittedPresence?.Invoke() is { } target && target.Key != ActivePresenceTarget?.Key)
+                _committedPresence = (context, target);
             SetOpeningDraftState(context.CaptureDraftState());
             _lastPublishedDraftState = _openingDraftState;
             ScopedInputVersion++;

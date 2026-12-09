@@ -15,7 +15,8 @@
         <ClayFormActions Form="InventoryFormHelp.EquipmentSim" />
         @EditorPresence
         <div @ref="_sensitiveCancelRoot">
-        <ClayEditorFocusScope @key="ScopedInputVersion" Label="SIM-карта" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && _ready && !_loading && !_readinessInFlight && _loadError is null && !_versionConflict)" Inert="@CancelPending" AdvanceOnEnter="true">
+        @CommittedBaselineNotice
+        <ClayEditorFocusScope @key="ScopedInputVersion" Label="SIM-карта" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && _ready && !_loading && !_readinessInFlight && _loadError is null && !_versionConflict)" Inert="@EditorInputLocked" AdvanceOnEnter="true">
             @if (!string.IsNullOrWhiteSpace(_loadError))
             {
                 <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
@@ -555,6 +556,10 @@
     private Task DeleteAsync() => HasExisting && DeleteSim is { } delete && OriginalVersion is { Length: > 0 } version &&
         !_loading && !_readinessInFlight && _ready && _loadError is null && !_versionConflict
         ? DeleteSavedAsync(() => delete(version)) : Task.CompletedTask;
+
+    /// <inheritdoc />
+    protected override Func<bool> TrackUnsubmittedSensitiveInput(EquipmentSimDialogResult draft)
+        => () => CurrentSecrets != (draft.Secrets.Pin, draft.Secrets.Pin2, draft.Secrets.Puk, draft.Secrets.Puk2);
 
     private Task Apply() => SubmitAsync(true);
 

@@ -16,7 +16,8 @@
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.EquipmentUps" />
         @EditorPresence
-        <ClayEditorFocusScope @key="ScopedInputVersion" @ref="_focusScope" Label="Подключение UPS" Ready="@FocusReady" Inert="@CancelPending" AdvanceOnEnter="true">
+        @CommittedBaselineNotice
+        <ClayEditorFocusScope @key="ScopedInputVersion" @ref="_focusScope" Label="Подключение UPS" Ready="@FocusReady" Inert="@EditorInputLocked" AdvanceOnEnter="true">
         @RawRestoreNotice
         <div data-draft-scope="@DraftScope">
         @if (BaselineError is not null)

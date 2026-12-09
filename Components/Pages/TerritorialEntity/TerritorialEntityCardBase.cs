@@ -132,6 +132,10 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     /// <summary>Меняет маршрут после подтверждённой и завершённой записи.</summary>
     protected void NavigateAfterConfirmedWrite(string uri)
     {
+        const string parentMarker = "_clayParentRefresh";
+        var currentQuery = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+        if (currentQuery.TryGetValue(parentMarker, out var registration))
+            uri = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(uri, parentMarker, registration.ToString());
         _approvedNavigationTarget = Navigation.ToAbsoluteUri(uri).AbsoluteUri;
         Navigation.NavigateTo(uri, replace: true);
     }
