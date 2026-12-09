@@ -29,6 +29,10 @@
             <MudAlert Severity="@MessageSeverity" Class="mb-2">
                 @if (ShowNotFound) { <strong>Сообщение</strong> }
                 <div>@Message</div>
+                @if (HasPendingParentRefresh)
+                {
+                    <MudButton Disabled="@Busy" OnClick="RetryParentRefreshAsync">Повторить обновление списка</MudButton>
+                }
                 @if (ShowNotFound)
                 {
                     <MudButton OnClick="CloseNotFoundAsync">Закрыть</MudButton>

@@ -1,3 +1,6 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
+@using Kesco.App.Web.Inventory.Components.Layout
+
 <MudDialog>
     <TitleContent>Выполнить экспорт в 1С</TitleContent>
     <DialogContent>
@@ -5,6 +8,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Close">Закрыть</MudButton>
+        <ClayFormActions Form="InventoryFormHelp.Territory" />
     </DialogActions>
 </MudDialog>
 

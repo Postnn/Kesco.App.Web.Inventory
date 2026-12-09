@@ -86,6 +86,12 @@
         {
             <ClayToolbarButton Options="_retryButtonOptions" OnClick="InitializeReadinessAsync" Disabled="@(_loading || _readinessInFlight || CancelPending)" />
         }
+        @if (HasExisting && DeleteSim is not null)
+        {
+            <ClayToolbarButton Options="DeleteButtonOptions" OnClick="DeleteAsync"
+                               Disabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending || string.IsNullOrEmpty(OriginalVersion))" />
+        }
+        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending)" />
         <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending)" />
     </DialogActions>
 </MudDialog>
@@ -543,7 +549,16 @@
         SetSecretInputsDisabled(false);
     }
 
-    private Task Apply()
+    /// <summary>Родительская операция удаления сведений SIM по подтверждённой версии.</summary>
+    [Parameter] public Func<string, Task<EquipmentEditorSaveResult?>>? DeleteSim { get; set; }
+
+    private Task DeleteAsync() => HasExisting && DeleteSim is { } delete && OriginalVersion is { Length: > 0 } version &&
+        !_loading && !_readinessInFlight && _ready && _loadError is null && !_versionConflict
+        ? DeleteSavedAsync(() => delete(version)) : Task.CompletedTask;
+
+    private Task Apply() => SubmitAsync(true);
+
+    private Task SubmitAsync(bool closeAfterSave)
     {
         if (_loading || _readinessInFlight || !_ready || _loadError is not null || _versionConflict)
             return Task.CompletedTask;
@@ -569,8 +584,8 @@
             _openingSecrets == CurrentSecrets &&
             string.Equals(original.PhoneNumber, candidate.PhoneNumber, StringComparison.Ordinal) &&
             original.ContractId == ContractId && original.PersonalDataPersonId == PersonalDataPersonId)
-            return CancelScopedAsync();
+            return closeAfterSave ? CancelScopedAsync() : Task.CompletedTask;
 
-        return ApplyAsync(draft, () => validation);
+        return ApplyAsync(draft, () => validation, closeAfterSave);
     }
 }

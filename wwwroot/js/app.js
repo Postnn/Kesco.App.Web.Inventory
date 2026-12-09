@@ -63,7 +63,8 @@ window.clayModelEquipmentForm = {
     async refreshOpener(requireScopedParent = false) {
         try {
             const opener = window.opener;
-            if (!opener || opener.closed) return null;
+            if (!opener) return null;
+            if (opener.closed) return false;
             const scoped = await opener.clayFormWindow?.refreshOpenedChild?.(window);
             if (scoped != null) return scoped;
             if (requireScopedParent) return false;

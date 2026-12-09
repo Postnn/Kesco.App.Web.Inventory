@@ -49,8 +49,26 @@
             </ClayColumn>
             <ClayColumn TEntity="FinderTelRow" ColumnId="2" TextSelector="@(row => row.FullNumber)" />
             <ClayColumn TEntity="FinderTelRow" ColumnId="3" TextSelector="@(row => row.ShortNumber)" />
-            <ClayColumn TEntity="FinderTelRow" ColumnId="4" TextSelector="@(row => row.Subscriber)" />
-            <ClayColumn TEntity="FinderTelRow" ColumnId="5" TextSelector="@(row => row.ConnectionEquipmentId?.ToString())" />
+            <ClayColumn TEntity="FinderTelRow" ColumnId="4">
+                <CellTemplate>
+                    @if (!string.IsNullOrWhiteSpace(context.Item.Subscriber) &&
+                        RelatedCardUrl("@URI_user_form", context.Item.SubscriberEmployeeId) is { } employeeUrl)
+                    {
+                        <a href="@employeeUrl" target="_blank" rel="noopener noreferrer" @onclick:stopPropagation="true">@context.Item.Subscriber</a>
+                    }
+                    else { @context.Item.Subscriber }
+                </CellTemplate>
+            </ClayColumn>
+            <ClayColumn TEntity="FinderTelRow" ColumnId="5">
+                <CellTemplate>
+                    @if (context.Item.ConnectionEquipmentId is > 0 &&
+                        RelatedCardUrl("@URI_location_form", context.Item.ConnectionLocationId) is { } locationUrl)
+                    {
+                        <a href="@locationUrl" target="_blank" rel="noopener noreferrer" @onclick:stopPropagation="true">@context.Item.ConnectionEquipmentId</a>
+                    }
+                    else { @context.Item.ConnectionEquipmentId }
+                </CellTemplate>
+            </ClayColumn>
         </Columns>
         <RowActions Context="row">
             <ClayToolbarButton Options="ChooseOptions" Disabled="@(!CanChooseRow(row))" OnClick="@(() => ChooseAsync(row))" />

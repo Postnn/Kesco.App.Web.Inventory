@@ -27,7 +27,13 @@
     <ChildContent>
         @if (Message is not null)
         {
-            <MudAlert Severity="@(Message == _errorMessage ? Severity.Error : Severity.Warning)" Class="mb-2">@Message</MudAlert>
+            <MudAlert Severity="@(Message == _errorMessage ? Severity.Error : Severity.Warning)" Class="mb-2">
+                <div>@Message</div>
+                @if (HasPendingParentRefresh)
+                {
+                    <MudButton Disabled="@Busy" OnClick="RetryParentRefreshAsync">Повторить обновление списка</MudButton>
+                }
+            </MudAlert>
         }
         @if (Validation.Count > 0)
         {

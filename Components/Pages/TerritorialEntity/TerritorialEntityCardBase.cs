@@ -56,6 +56,10 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     private bool _loadPending;
     private string? _approvedNavigationTarget;
     private string? _routeKey;
+    private (int Generation, string ResultMessage, Func<Task>? OnRefreshed)? _pendingParentRefresh;
+
+    /// <summary>Подтверждённая запись ожидает только обновления родительского списка.</summary>
+    protected bool HasPendingParentRefresh => _pendingParentRefresh is { } pending && pending.Generation == EditorGeneration;
 
     [Inject] protected DbManager Db { get; set; } = null!;
     [Inject] protected NavigationManager Navigation { get; set; } = null!;
@@ -165,6 +169,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         if (string.Equals(_routeKey, RouteKey, StringComparison.Ordinal)) return;
         _routeKey = RouteKey;
         EditorGeneration++;
+        _pendingParentRefresh = null;
         _ramEditorInstance = Guid.NewGuid();
         _ramClosePending = false;
         _ramCloseRevision = 0;
@@ -631,7 +636,8 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         }
     }
 
-    protected async Task RefreshOpenerAsync()
+    /// <summary>Различает подтверждение родителя, отказ и отсутствие вызывающего окна.</summary>
+    protected async Task<bool?> RefreshOpenerAsync()
     {
         var generation = EditorGeneration;
         bool? refreshed;
@@ -639,6 +645,37 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         catch (Exception e) when (e is JSException or InvalidOperationException) { refreshed = false; }
         if (refreshed == false && generation == EditorGeneration && !Lifetime.IsCancellationRequested)
             Message = "Операция подтверждена. Обновить родительское окно не удалось.";
+        return refreshed;
+    }
+
+    /// <summary>Завершает подтверждённую запись либо оставляет отдельный повтор уведомления.</summary>
+    protected Task CompleteParentAwareWriteAsync(string resultMessage, Func<Task>? onRefreshed = null)
+        => NotifyParentAfterWriteAsync((EditorGeneration, resultMessage, onRefreshed), retrying: false);
+
+    /// <summary>Повторяет только уведомление родителя, не перезапуская запись.</summary>
+    protected Task RetryParentRefreshAsync() => !Busy && HasPendingParentRefresh && _pendingParentRefresh is { } pending
+        ? NotifyParentAfterWriteAsync(pending, retrying: true) : Task.CompletedTask;
+
+    private async Task NotifyParentAfterWriteAsync(
+        (int Generation, string ResultMessage, Func<Task>? OnRefreshed) pending, bool retrying)
+    {
+        Busy = true;
+        bool? refreshed;
+        try { refreshed = await RefreshOpenerAsync(); }
+        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { return; }
+        finally { Busy = false; }
+
+        if (pending.Generation != EditorGeneration || Lifetime.IsCancellationRequested) return;
+        if (refreshed == false || retrying && refreshed is null)
+        {
+            _pendingParentRefresh = pending;
+            Message = $"{pending.ResultMessage}, но родительский список не обновлён.";
+            return;
+        }
+
+        _pendingParentRefresh = null;
+        if (retrying) Message = $"{pending.ResultMessage}. Родительский список обновлён.";
+        if (pending.OnRefreshed is not null) await pending.OnRefreshed();
     }
 
     protected async Task<bool> ConfirmAsync(string title, string message)
@@ -660,6 +697,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         var employeeId = CurrentUser?.Id;
         bool Current() => IsCurrentEditor(registration, generation, token) && CurrentUser?.Id == employeeId;
         Busy = true;
+        _pendingParentRefresh = null;
         Message = null;
         try
         {

@@ -1550,6 +1550,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             _accountPasswords.Remove(existing.Login);
             _accountSecretVersion++;
         }
+        var originalLogin = existing?.Login;
+        var editorKey = originalLogin ?? string.Empty;
         var parameters = new DialogParameters<EquipmentAccountDialog>
         {
             { dialog => dialog.EquipmentId, equipmentId },
@@ -1557,15 +1559,18 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.Login, existing?.Login ?? string.Empty },
             { dialog => dialog.LimitedRights, existing?.LimitedRights > 0 },
             { dialog => dialog.Notes, existing?.Notes ?? string.Empty },
-            { dialog => dialog.Save, (Func<EquipmentAccountDialogResult, Task<EquipmentEditorSaveResult>>)(value => SaveAccountDraftAsync(existing, value)) },
+            { dialog => dialog.Save, (Func<EquipmentAccountDialogResult, Task<EquipmentEditorSaveResult>>)SaveAndAdvanceAccountAsync },
+            { dialog => dialog.DeleteAccount, (Func<string, Task<EquipmentEditorSaveResult?>>)(version =>
+                existing is not null && ActiveDraftScope == AccountDraftScope(editorKey) &&
+                _activeEditorContext is { Component: EquipmentAccountDialog } context
+                    ? DeleteAccountCoreAsync(existing, context, version) : Task.FromResult<EquipmentEditorSaveResult?>(null)) },
         };
-        var originalLogin = existing?.Login;
         (string State, string Password)? pendingCredential = null;
         try
         {
             await ShowDialogAsync<EquipmentAccountDialog>(
                 "Учётная запись", parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple },
-                originalLogin ?? string.Empty, presence: existing is not null && existing.EquipmentId == equipmentId
+                editorKey, presence: existing is not null && existing.EquipmentId == equipmentId
                     ? Service.CreateAccountPresence(equipmentId, originalLogin!, Configuration[EquipmentFormService.AccountPresenceKeySetting])
                     : null, readFreshCancellationState: ReadAccountCancellationStateAsync, newCancellationRecord: existing is null,
                 acceptFreshCancellationState: (component, state) =>
@@ -1577,6 +1582,17 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 discardFreshCancellationState: () => pendingCredential = null);
         }
         finally { pendingCredential = null; }
+
+        async Task<EquipmentEditorSaveResult> SaveAndAdvanceAccountAsync(EquipmentAccountDialogResult value)
+        {
+            var result = await SaveAccountDraftAsync(existing, value, editorKey);
+            if (result.CanClose && existing is null)
+            {
+                originalLogin = value.Login;
+                existing = new EquipmentAccount { EquipmentId = equipmentId, Login = value.Login };
+            }
+            return result;
+        }
 
         async Task<string?> ReadAccountCancellationStateAsync(int id, int employeeId, CancellationToken token)
         {
@@ -1604,10 +1620,11 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task<EquipmentEditorSaveResult> SaveAccountDraftAsync(
         EquipmentAccount? existing,
-        EquipmentAccountDialogResult value)
+        EquipmentAccountDialogResult value,
+        string editorKey)
     {
         if (_model is not { } model || CurrentUser is not { } actor || !_canEdit || !ShowAccounts ||
-            _activeEditor is not { } editor || ActiveDraftScope != AccountDraftScope(existing?.Login ?? string.Empty))
+            _activeEditor is not { } editor || ActiveDraftScope != AccountDraftScope(editorKey))
             return EquipmentEditorSaveResult.Reject("Контекст учётной записи изменился. Откройте редактор заново.");
         var equipmentId = model.Id;
         if (existing is not null && (existing.EquipmentId != equipmentId ||
@@ -1637,51 +1654,54 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task DeleteAccountAsync(EquipmentAccount account)
     {
+        var result = await DeleteAccountCoreAsync(account);
+        if (result is { CanClose: false, Message: not null })
+            _validationMessage = result.Message;
+    }
+
+    private async Task<EquipmentEditorSaveResult?> DeleteAccountCoreAsync(EquipmentAccount account,
+        EquipmentEditorContext? editorContext = null, string? editorVersion = null)
+    {
+        bool OwnsEditor() => editorContext is null ? _activeEditor is null :
+            editorContext.IsCurrent && ReferenceEquals(editorContext, _activeEditorContext);
         if (_model is not { } model || CurrentUser is not { } actor || model.Id != account.EquipmentId ||
-            !_canEdit || !ShowAccounts || _saving || _activeEditor is not null)
-            return;
+            !_canEdit || !ShowAccounts || _saving || !OwnsEditor())
+            return null;
 
         var openingVersion = _accountVersion;
         var pageVersion = _operationVersion;
         var login = account.Login;
         bool Current() => IsCurrentSave(model, pageVersion) && openingVersion == _accountVersion && !_saving &&
-            CurrentUser?.Id == actor.Id && _canEdit && ShowAccounts && _activeEditor is null;
+            CurrentUser?.Id == actor.Id && _canEdit && ShowAccounts && OwnsEditor();
 
         string? expectedVersion;
         try
         {
             var snapshot = await Service.GetAccountEditSnapshotAsync(model.Id, login);
-            if (!Current()) return;
-            if (snapshot.LimitedRights != account.LimitedRights || snapshot.Notes != account.Notes ||
-                snapshot.ExpectedVersion is null)
-            {
-                _validationMessage = "Учётная запись изменилась. Сверьте актуальные данные перед удалением.";
-                return;
-            }
+            if (!Current()) return null;
+            if (snapshot.ExpectedVersion is null || (editorContext is null
+                ? snapshot.LimitedRights != account.LimitedRights || snapshot.Notes != account.Notes
+                : !string.Equals(snapshot.ExpectedVersion, editorVersion, StringComparison.Ordinal)))
+                return EquipmentEditorSaveResult.Reject("Учётная запись изменилась. Сверьте актуальные данные перед удалением.");
             expectedVersion = snapshot.ExpectedVersion;
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or UnauthorizedAccessException or InvalidOperationException)
         {
-            if (Current()) _validationMessage = $"Не удалось подтвердить исходную учётную запись. Удаление не отправлено. {ErrorDetails(ex)}";
-            return;
+            return Current() ? EquipmentEditorSaveResult.Reject(
+                $"Не удалось подтвердить исходную учётную запись. Удаление не отправлено. {ErrorDetails(ex)}") : null;
         }
 
         if (!await ConfirmAsync("Удаление учётной записи",
             $"Вы уверены, что хотите удалить информацию об учетной записи оборудования?\nЛогин: {login}") || !Current())
-            return;
+            return null;
 
         var version = ++_accountVersion;
         var target = new EquipmentAccount { EquipmentId = model.Id, Login = login, ExpectedVersion = expectedVersion };
         bool SameWrite() => IsCurrent(pageVersion, model.Id) && version == _accountVersion && _model?.Id == model.Id &&
-            CurrentUser?.Id == actor.Id && _activeEditor is null;
-        var result = await SaveChildDraftAsync("Удаление учётной записи", "Учётная запись удалена.", new { login },
+            CurrentUser?.Id == actor.Id && OwnsEditor();
+        return await SaveChildDraftAsync("Удаление учётной записи", "Учётная запись удалена.", new { login },
             () => Service.DeleteAccountAsync(target, actor.Id, _pageCts.Token), RefreshAccountsAsync,
             SameWrite, commandKind: EquipmentFormService.DeleteAccountCommand);
-        if (SameWrite() && !result.CanClose && result.Message is not null)
-        {
-            _validationMessage = result.Message;
-            StateHasChanged();
-        }
     }
 
     private async Task RefreshAccountsAsync()
@@ -1730,7 +1750,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.License, latest?.License ?? string.Empty },
             { dialog => dialog.Notes, latest?.Notes ?? string.Empty },
             { dialog => dialog.Configurations, _standardConfigurations },
-            { dialog => dialog.Save, (Func<EquipmentComputerSnapshot, Task<EquipmentEditorSaveResult>>)(snapshot => SaveComputerDraftAsync(snapshot, opening, expectedModelId)) },
+            { dialog => dialog.Save, (Func<EquipmentComputerSnapshot, Task<EquipmentEditorSaveResult>>)SaveAndAdvanceBaselineAsync },
             { dialog => dialog.HasUnresolvedComputerOperation, false },
         };
         await ShowDialogAsync<EquipmentComputerDialog>(
@@ -1738,6 +1758,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             openingContext: opening, presence: opening.EquipmentId > 0 && expectedExisting
                 ? Service.CreateComputerPresence(opening.EquipmentId, openedDay, expectedModelId) : null,
             readFreshCancellationState: ReadComputerCancellationStateAsync, newCancellationRecord: !expectedExisting);
+
+        async Task<EquipmentEditorSaveResult> SaveAndAdvanceBaselineAsync(EquipmentComputerSnapshot snapshot)
+        {
+            var result = await SaveComputerDraftAsync(snapshot, opening, expectedModelId);
+            if (result.CanClose && IsCurrent(opening))
+                expectedExisting = true;
+            return result;
+        }
 
         async Task<string?> ReadComputerCancellationStateAsync(int equipmentId, int employeeId, CancellationToken token)
         {
@@ -1839,7 +1867,10 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.ContractId, existing?.ContractId },
             { dialog => dialog.PersonalDataPersonId, existing?.PersonalDataPersonId },
             { dialog => dialog.CurrentEmployeeId, currentEmployeeId },
-            { dialog => dialog.Save, (Func<EquipmentSimDialogResult, Task<EquipmentEditorSaveResult>>)(value => SaveSimDraftAsync(value, opening)) },
+            { dialog => dialog.Save, (Func<EquipmentSimDialogResult, Task<EquipmentEditorSaveResult>>)SaveAndAdvanceSimAsync },
+            { dialog => dialog.DeleteSim, (Func<string, Task<EquipmentEditorSaveResult?>>)(version =>
+                ActiveDraftScope == SimDraftScope && opening.EditorContext is { Component: EquipmentSimDialog }
+                    ? DeleteSimCoreAsync(opening, version) : Task.FromResult<EquipmentEditorSaveResult?>(null)) },
         };
         var expectedExisting = existing is not null;
         (string State, EquipmentSimSecrets Secrets, int CustomerType)? pendingReset = null;
@@ -1858,6 +1889,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 discardFreshCancellationState: () => pendingReset = null);
         }
         finally { pendingReset = null; }
+
+        async Task<EquipmentEditorSaveResult> SaveAndAdvanceSimAsync(EquipmentSimDialogResult value)
+        {
+            var result = await SaveSimDraftAsync(value, opening);
+            if (result.CanClose && IsCurrent(opening))
+                expectedExisting = true;
+            return result;
+        }
 
         async Task<string?> ReadSimCancellationStateAsync(int equipmentId, int employeeId, CancellationToken token)
         {
@@ -1958,53 +1997,55 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task DeleteSimAsync()
     {
-        if (_model is null || CurrentUser is not { } actor || !CanEditSim || _saving || _activeEditor is not null ||
-            _simCards.SingleOrDefault() is not { } existing)
-            return;
+        var result = await DeleteSimCoreAsync();
+        if (result is { CanClose: false, Message: not null })
+            _validationMessage = result.Message;
+    }
 
-        var opening = CaptureEditorOpening();
+    private async Task<EquipmentEditorSaveResult?> DeleteSimCoreAsync(
+        EquipmentEditorOpening? dialogOpening = null, string? editorVersion = null)
+    {
+        bool OwnsEditor() => dialogOpening is null ? _activeEditor is null :
+            dialogOpening.EditorContext is { } context && ReferenceEquals(context, _activeEditorContext);
+        if (_model is null || CurrentUser is not { } actor || !CanEditSim || _saving || !OwnsEditor() ||
+            _simCards.SingleOrDefault() is not { } existing)
+            return null;
+
+        var opening = dialogOpening ?? CaptureEditorOpening();
+        if (!IsCurrent(opening)) return null;
         var openingVersion = _simVersion;
         string? expectedVersion;
         try
         {
             var snapshot = await Service.GetSimEditorSnapshotAsync(opening.EquipmentId);
-            if (!IsCurrent(opening) || openingVersion != _simVersion) return;
+            if (!IsCurrent(opening) || openingVersion != _simVersion || !OwnsEditor()) return null;
             if (snapshot is null)
-            {
-                _validationMessage = "Не удалось получить информацию о sim-карте!";
-                return;
-            }
-            if (snapshot.EditorVersion is null || snapshot.CaptureOriginal() != existing.CaptureOriginal())
-            {
-                _validationMessage = "Сведения SIM изменились. Сверьте актуальные данные перед удалением.";
-                return;
-            }
+                return EquipmentEditorSaveResult.Reject("Не удалось получить информацию о sim-карте!");
+            if (snapshot.EditorVersion is null || (dialogOpening is null
+                ? snapshot.CaptureOriginal() != existing.CaptureOriginal()
+                : !string.Equals(snapshot.EditorVersion, editorVersion, StringComparison.Ordinal)))
+                return EquipmentEditorSaveResult.Reject("Сведения SIM изменились. Сверьте актуальные данные перед удалением.");
             expectedVersion = snapshot.EditorVersion;
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or UnauthorizedAccessException or InvalidOperationException)
         {
-            if (IsCurrent(opening) && openingVersion == _simVersion)
-                _validationMessage = $"Не удалось подтвердить исходные сведения SIM. Удаление не отправлено. {ErrorDetails(ex)}";
-            return;
+            return IsCurrent(opening) && openingVersion == _simVersion && OwnsEditor()
+                ? EquipmentEditorSaveResult.Reject($"Не удалось подтвердить исходные сведения SIM. Удаление не отправлено. {ErrorDetails(ex)}")
+                : null;
         }
 
         if (!await ConfirmAsync("Удаление сведений SIM", "Удалить сведения SIM без удаления самого оборудования?") ||
-            !IsCurrent(opening) || openingVersion != _simVersion || _activeEditor is not null || CurrentUser?.Id != actor.Id)
-            return;
+            !IsCurrent(opening) || openingVersion != _simVersion || !OwnsEditor() || CurrentUser?.Id != actor.Id)
+            return null;
 
         var version = ++_simVersion;
         var attemptId = Guid.NewGuid();
-        bool Current() => IsCurrent(opening) && version == _simVersion && CurrentUser?.Id == actor.Id && _activeEditor is null;
-        var result = await SaveChildDraftAsync(
+        bool Current() => IsCurrent(opening) && version == _simVersion && CurrentUser?.Id == actor.Id && OwnsEditor();
+        return await SaveChildDraftAsync(
             "Удаление сведений SIM", "Сведения SIM удалены.",
             new { DuplicateEquipmentId = (int?)null },
             () => Service.DeleteSimAsync(opening.EquipmentId, expectedVersion, actor.Id, _pageCts.Token),
             RefreshSimAsync, Current, attemptId: attemptId, commandKind: EquipmentFormService.DeleteSimCommand);
-        if (Current() && !result.CanClose && result.Message is not null)
-        {
-            _validationMessage = result.Message;
-            StateHasChanged();
-        }
     }
 
     private async Task RefreshSimAsync()
