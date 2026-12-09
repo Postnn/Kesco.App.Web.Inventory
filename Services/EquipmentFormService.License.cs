@@ -1,3 +1,4 @@
+using Clayzor.Lib.DALC;
 using System.Data;
 using System.Data.Common;
 using Clayzor.Lib.Entities;
@@ -29,7 +30,7 @@ public partial class EquipmentFormService
         {
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             await RequireLicenseAccessAsync(connection, transaction, principal, employeeId, equipmentId, ct);
-            var actual = await connection.QuerySingleOrDefaultAsync<LicenseType>(new CommandDefinition(
+            var actual = await connection.QuerySingleOrDefaultWithSqlContextAsync<LicenseType>(new CommandDefinition(
                 SQLQueries.SELECT_ID_ТипЛицензирования, new { Id = licenseTypeId }, transaction, cancellationToken: ct));
             if (actual?.Id != licenseTypeId || (actual.Temporary > 0) != wasTemporary || (actual.Resale > 0) != wasResale)
                 throw new EquipmentLicenseWriteRejectedException("Правила типа лицензии изменились. Обновите данные.");
@@ -54,7 +55,7 @@ public partial class EquipmentFormService
         return await _db.RunDbAsync(async connection =>
         {
             await RequireLicenseAccessAsync(connection, null, principal, employeeId, equipmentId, ct);
-            var rows = await connection.QueryAsync<EquipmentLicense>(new CommandDefinition(
+            var rows = await connection.QueryWithSqlContextAsync<EquipmentLicense>(new CommandDefinition(
                 SQLQueries.SELECT_Soft_КодОборудования, new { EquipmentId = equipmentId }, cancellationToken: ct));
             var row = rows.SingleOrDefault(item => item.EquipmentId == equipmentId);
             if (!expectedExisting)
@@ -72,7 +73,7 @@ public partial class EquipmentFormService
         if (actor?.Id != employeeId || !actor.HasRole(Роли.Специалист_по_инвентаризации_по))
             throw new EquipmentLicenseWriteRejectedException("Недостаточно прав для изменения лицензии.");
 
-        var equipment = await connection.QuerySingleOrDefaultAsync<Equipment>(new CommandDefinition(SQLQueries.SELECT_ID_Оборудование,
+        var equipment = await connection.QuerySingleOrDefaultWithSqlContextAsync<Equipment>(new CommandDefinition(SQLQueries.SELECT_ID_Оборудование,
             new { Id = equipmentId }, transaction, cancellationToken: ct));
         if (equipment?.Id != equipmentId || equipment.EquipmentTypeId is not > 0 ||
             !actor.HasRole(Роли.Специалист_по_инвентаризации_по, EmployeeRoleScope.PersonOrGlobal, equipment.OwnerId) &&
@@ -80,7 +81,7 @@ public partial class EquipmentFormService
               actor.HasRole(Роли.Специалист_по_инвентаризации_по, EmployeeRoleScope.PersonOrGlobal, equipment.TenantId)))
             throw new EquipmentLicenseWriteRejectedException("Недостаточно прав по владельцу или арендатору оборудования.");
 
-        var actualType = await connection.QuerySingleOrDefaultAsync<EquipmentType>(new CommandDefinition(
+        var actualType = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentType>(new CommandDefinition(
             SQLQueries.SELECT_ТипОборудованияПоИдентификатору, new { Id = equipment.EquipmentTypeId.Value }, transaction,
             cancellationToken: ct));
         if (actualType is not { HasSoftwareCharacteristics: > 0 })

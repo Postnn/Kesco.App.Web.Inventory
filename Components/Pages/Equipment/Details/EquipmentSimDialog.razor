@@ -496,7 +496,9 @@
         {
             if (!IsAdvisoryCurrent(version, selectionRevision, equipmentId, contractId, personId))
                 return;
-            _personalDataAdvisoryError = "Не удалось проверить соответствие лица ПДн. Выбор сохранён; это не отрицательный результат проверки. " + ex.Message;
+            _personalDataAdvisoryError = "Не удалось проверить соответствие лица ПДн. Выбор сохранён; это не отрицательный результат проверки.";
+            if (!Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(ex))
+                _personalDataAdvisoryError += " " + ex.Message;
         }
         if (IsAdvisoryCurrent(version, selectionRevision, equipmentId, contractId, personId))
             await InvokeAsync(StateHasChanged);

@@ -195,7 +195,7 @@ public partial class EquipmentFormService
             {
                 await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
                 AssertMainActor(await Employee.GetCurrentWithRolesAsync(connection, transaction, principal, ct), employeeId);
-                var status = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(sql, parameters, transaction,
+                var status = await connection.ExecuteScalarWithSqlContextAsync<int?>(new CommandDefinition(sql, parameters, transaction,
                     commandType: CommandType.Text, cancellationToken: ct));
                 if (status == -1)
                     throw MainVersionConflict();
@@ -717,19 +717,19 @@ public partial class EquipmentFormService
         {
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             AssertNetworkActor(await Employee.GetCurrentWithRolesAsync(connection, transaction, principal, ct), employeeId);
-            var type = await connection.QuerySingleOrDefaultAsync<EquipmentType>(new CommandDefinition(
+            var type = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentType>(new CommandDefinition(
                 SQLQueries.SELECT_ОборудованиеТипДляДочернихЗаписей, new { EquipmentId = equipmentId },
                 transaction, cancellationToken: ct));
             if (type is not { HasComputerCharacteristics: > 0 })
                 throw new NetworkWriteRejectedException("Компьютер не найден или его тип изменился.");
 
-            Task<int> ReadCountAsync() => connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            Task<int> ReadCountAsync() => connection.ExecuteScalarWithSqlContextAsync<int>(new CommandDefinition(
                 SQLQueries.SELECT_ID_ConnectedWorkNet, new { EquipmentId = equipmentId }, transaction,
                 cancellationToken: ct));
             if (await ReadCountAsync() != expectedCount)
                 throw new NetworkWriteRejectedException("Состояние подключения изменилось. Обновите карточку.");
 
-            await connection.ExecuteAsync(new CommandDefinition(attach ? SQLQueries.INSERT_Net : SQLQueries.UPDATE_Net,
+            await connection.ExecuteWithSqlContextAsync(new CommandDefinition(attach ? SQLQueries.INSERT_Net : SQLQueries.UPDATE_Net,
                 new { КодОборудования = equipmentId }, transaction, cancellationToken: ct));
             var actualCount = await ReadCountAsync();
             if (attach ? actualCount <= 0 : actualCount != 0)

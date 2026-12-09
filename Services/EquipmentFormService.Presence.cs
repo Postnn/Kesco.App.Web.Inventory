@@ -17,7 +17,7 @@ public partial class EquipmentFormService
         if (actor?.Id != expectedEmployeeId)
             return null;
 
-        var equipment = await db.RunDbAsync(connection => connection.QuerySingleOrDefaultAsync<Equipment>(
+        var equipment = await db.RunDbAsync(connection => connection.QuerySingleOrDefaultWithSqlContextAsync<Equipment>(
             new CommandDefinition(SQLQueries.SELECT_ID_Оборудование, new { Id = equipmentId }, cancellationToken: token)));
         if (equipment?.Id != equipmentId)
             return null;

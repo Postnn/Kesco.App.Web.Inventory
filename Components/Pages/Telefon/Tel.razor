@@ -93,10 +93,6 @@
                 <div data-tel-validation-summary tabindex="-1">
                     <MudAlert Severity="Severity.Error" Class="mb-2">
                         @_validationMessage
-                        @if (_inlineSqlValidation is { } sqlValidation && sqlValidation.Message == _validationMessage)
-                        {
-                            <ClayInlineErrorDetails Text="@sqlValidation.Details" />
-                        }
                     </MudAlert>
                 </div>
             }

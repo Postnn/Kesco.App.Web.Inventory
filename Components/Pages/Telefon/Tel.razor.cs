@@ -2,6 +2,7 @@ using System.Text.Json;
 using Clayzor.Lib.DALC;
 using Clayzor.Lib.Entities;
 using Clayzor.Lib.Entities.Inventory;
+using Clayzor.Lib.Web.Controls;
 using Clayzor.Lib.Web.Controls.Components;
 using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Components.Presence;
@@ -128,7 +129,6 @@ public partial class Tel : IDisposable, IAsyncDisposable
     private string? _informationMessage;
     private string? _loadError;
     private string? _loadErrorDetails;
-    private (string Message, string Details)? _inlineSqlValidation;
     private string _parallelQuickNumber = string.Empty;
 
     /// <summary>Идентификатор редактируемого номера.</summary>
@@ -253,7 +253,6 @@ public partial class Tel : IDisposable, IAsyncDisposable
         if (!preservePending)
         {
             _validationMessage = null;
-            _inlineSqlValidation = null;
             _warningMessage = _informationMessage = null;
             _pendingOperations = [];
         }
@@ -832,7 +831,6 @@ public partial class Tel : IDisposable, IAsyncDisposable
         _relations.ParallelCalls.Add(call);
         _parallelQuickNumber = string.Empty;
         _validationMessage = null;
-        _inlineSqlValidation = null;
         UpdateDependentState();
     }
 
@@ -928,7 +926,6 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var dispatched = false;
         _saving = true;
         _validationMessage = null;
-        _inlineSqlValidation = null;
         _warningMessage = _informationMessage = null;
         StateHasChanged();
         await Task.Delay(100);
@@ -1028,16 +1025,8 @@ public partial class Tel : IDisposable, IAsyncDisposable
         catch (Exception ex) when (IsTelJournalError(ex) || ex is Microsoft.Data.SqlClient.SqlException or UnauthorizedAccessException)
         {
             await ReportTelWriteExceptionAsync((dispatched && ex is not TelSqlRejectedException));
-            if (IsCurrent(version) && _telProgress is null)
-            {
-                if (ex is Microsoft.Data.SqlClient.SqlException sql)
-                {
-                    _validationMessage = "Не удалось подготовить запись телефонного номера.";
-                    _inlineSqlValidation = (_validationMessage, ErrorService.PresentInline(sql));
-                }
-                else
-                    _validationMessage = ex.Message;
-            }
+            if (IsCurrent(version) && _telProgress is null && !ClayErrorService.IsSqlFailure(ex))
+                _validationMessage = ex.Message;
         }
         finally
         {
@@ -1179,7 +1168,6 @@ public partial class Tel : IDisposable, IAsyncDisposable
         var dispatched = false;
         _saving = true;
         _validationMessage = null;
-        _inlineSqlValidation = null;
         _warningMessage = _informationMessage = null;
         try
         {
@@ -1222,16 +1210,8 @@ public partial class Tel : IDisposable, IAsyncDisposable
         catch (Exception ex) when (IsTelJournalError(ex) || ex is InvalidOperationException or UnauthorizedAccessException or Microsoft.Data.SqlClient.SqlException)
         {
             await ReportTelWriteExceptionAsync((dispatched && ex is not TelSqlRejectedException));
-            if (IsCurrent(version) && _telProgress is null)
-            {
-                if (ex is Microsoft.Data.SqlClient.SqlException sql)
-                {
-                    _validationMessage = "Не удалось подготовить удаление номера.";
-                    _inlineSqlValidation = (_validationMessage, ErrorService.PresentInline(sql));
-                }
-                else
-                    _validationMessage = ex.Message;
-            }
+            if (IsCurrent(version) && _telProgress is null && !ClayErrorService.IsSqlFailure(ex))
+                _validationMessage = ex.Message;
         }
         finally
         {

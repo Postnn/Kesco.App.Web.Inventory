@@ -1,3 +1,4 @@
+using Clayzor.Lib.DALC;
 using System.Data;
 using System.Data.Common;
 using Clayzor.Lib.Entities;
@@ -71,13 +72,13 @@ public partial class EquipmentFormService
             {
                 if (openingOwnerId is not > 0 ||
                     !await HasAccountingOwnerAccessAsync(connection, null, actor, openingOwnerId.Value, ct) ||
-                    (await connection.QuerySingleOrDefaultAsync<Equipment>(new CommandDefinition(
+                    (await connection.QuerySingleOrDefaultWithSqlContextAsync<Equipment>(new CommandDefinition(
                         SQLQueries.SELECT_ID_Оборудование, new { Id = equipmentId }, cancellationToken: ct)))?.Id != equipmentId)
                     return null;
                 return new EquipmentAccounting { EquipmentId = equipmentId, OwnerId = openingOwnerId, DateFrom = openingDate };
             }
 
-            var rows = await connection.QueryAsync<EquipmentAccounting>(new CommandDefinition(
+            var rows = await connection.QueryWithSqlContextAsync<EquipmentAccounting>(new CommandDefinition(
                 SQLQueries.SELECT_ОборудованиеБухУчета_КодОборудования, new { EquipmentId = equipmentId }, cancellationToken: ct));
             var row = rows.SingleOrDefault(item => item.Id == accountingId && item.EquipmentId == equipmentId);
             return row?.OwnerId is > 0 && await HasAccountingOwnerAccessAsync(connection, null, actor, row.OwnerId.Value, ct)
@@ -98,6 +99,6 @@ public partial class EquipmentFormService
 
     private static async Task<bool> HasAccountingOwnerAccessAsync(DbConnection connection, DbTransaction? transaction, Employee actor,
         int ownerId, CancellationToken ct) => HasAccountingRole(actor, ownerId) &&
-        await connection.ExecuteScalarAsync<int?>(new CommandDefinition(SQLQueries.SELECT_ЛицоВедетБухгалтерскийУчет,
+        await connection.ExecuteScalarWithSqlContextAsync<int?>(new CommandDefinition(SQLQueries.SELECT_ЛицоВедетБухгалтерскийУчет,
             new { PersonId = ownerId }, transaction, cancellationToken: ct)) == 1;
 }

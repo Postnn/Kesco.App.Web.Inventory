@@ -19,7 +19,7 @@
         {
             <div role="status">Подождите. Идёт загрузка данных…</div>
         }
-        else if (_error is not null)
+        else if (_readFailed)
         {
             <MudAlert Severity="Severity.Error">
                 <div>Не удалось загрузить историю сетевых имён.</div>
@@ -64,6 +64,7 @@
     private bool _disposed;
     private bool _loading;
     private string? _error;
+    private bool _readFailed;
     private IReadOnlyList<EquipmentNetworkNameHistory> _items = [];
     private IReadOnlyDictionary<DateTime, DateTime> _localDates = new Dictionary<DateTime, DateTime>();
     private readonly ClayToolbarButtonOptions _retryButtonOptions = new() { Text = "Повторить" };
@@ -105,6 +106,7 @@
 
         _loading = true;
         _error = null;
+        _readFailed = false;
         _items = [];
         try
         {
@@ -123,7 +125,11 @@
         catch (JSDisconnectedException) { }
         catch (Exception exception) when (exception is SqlException or InvalidOperationException or JSException or TimeoutException)
         {
-            if (!_disposed && IsCurrent()) _error = ErrorService.PresentInline(exception);
+            if (!_disposed && IsCurrent())
+            {
+                _readFailed = true;
+                _error = ErrorService.PresentInline(exception);
+            }
         }
         finally
         {
