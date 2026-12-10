@@ -202,7 +202,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 if (draftSettings.Enabled)
-    Kesco.App.Web.Inventory.Services.DraftKeyEndpoint.Map(app);
+    DraftKeyEndpoint.Map(app);
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseAntiforgery();

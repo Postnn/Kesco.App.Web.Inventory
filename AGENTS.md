@@ -32,6 +32,7 @@
 
 - Меню Inventory и Locations — `ClayInventoryMainMenu` из отдельной сборки `Clayzor.Lib.Web.Menu.Queries`; прикладные обёртки и копии не создаются. Справка вычисляется автоматически по текущему URL через общий реестр.
 - Общие layout/menu/master-detail/tree-стили находятся в RCL `clay.css`; `Inventory/wwwroot/css/app.css` содержит только специфику Inventory.
+- Выдача AES-ключа черновика — общий `DraftKeyEndpoint` из Controls; прикладной endpoint в Inventory не создаётся.
 
 ## Образец дизайна связанных списков
 
