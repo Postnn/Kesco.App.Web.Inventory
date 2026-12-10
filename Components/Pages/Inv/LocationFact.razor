@@ -6,7 +6,7 @@
 @using Kesco.App.Web.Inventory.Components.Layout
 
 <PageTitle>Инвентаризация рабочего места</PageTitle>
-<InventoryMainMenu />
+<ClayInventoryMainMenu />
 <NavigationLock ConfirmExternalNavigation="@ProtectExternalExit" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 <div class="@($"location-fact {DraftRootClass}")">
     <MudText Typo="Typo.h5" Class="clay-page-title mb-2">Инвентаризация рабочего места</MudText>

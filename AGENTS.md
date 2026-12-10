@@ -28,6 +28,11 @@
 - `Program.cs` передаёт `Data Source` DS_resource и DS_doc каждому `DbManager`. Распределённые запросы DS_user форматируются только через `DbManager.FormatDistributedQuery`: `{0}` — сервер Справочников, `{1}` — сервер Документов.
 - На сервере DS_user связанный сервер должен иметь имя, совпадающее с `Data Source`, и отображение на удалённую SQL-учётную запись. Пароль не записывать в документацию, логи или тесты. Прямые запросы через DS_person/DS_doc не должны зависеть от linked server на сервере Inventory.
 
+## Общее меню и стили
+
+- Меню Inventory и Locations — `ClayInventoryMainMenu` из отдельной сборки `Clayzor.Lib.Web.Menu.Queries`; прикладные обёртки и копии не создаются. Справка вычисляется автоматически по текущему URL через общий реестр.
+- Общие layout/menu/master-detail/tree-стили находятся в RCL `clay.css`; `Inventory/wwwroot/css/app.css` содержит только специфику Inventory.
+
 ## Образец дизайна связанных списков
 
 Эталон для новых страниц с master/detail-гридами: `/TypeEquipment/TypeEquipmentMenu?idQuery=1003`

@@ -18,6 +18,7 @@
     <ProjectReference Include="..\Clayzor.Lib.Web.Settings\Clayzor.Lib.Web.Settings.csproj" />
     <ProjectReference Include="..\Clayzor.Lib.Web.Controls\Clayzor.Lib.Web.Controls.csproj" />
     <ProjectReference Include="..\Clayzor.Lib.Web.DBSelect\Clayzor.Lib.Web.DBSelect.csproj" />
+    <ProjectReference Include="..\Clayzor.Lib.Web.Menu.Queries\Clayzor.Lib.Web.Menu.Queries.csproj" />
   </ItemGroup>
   <Import Project="$(SolutionDir)build\StyleGuard.targets" Condition="Exists('$(SolutionDir)build\StyleGuard.targets')" />
 </Project>

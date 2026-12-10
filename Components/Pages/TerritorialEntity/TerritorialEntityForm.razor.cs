@@ -278,7 +278,7 @@ public partial class TerritorialEntityForm
 
     private string? ExportUrl(int id)
     {
-        var link = Kesco.App.Web.Inventory.Services.InventoryMenuUrlBuilder.BuildCardLink("@URI_export_dir",
+        var link = Clayzor.Lib.Web.Menu.Queries.InventoryMenuUrlBuilder.BuildCardLink("@URI_export_dir",
             id.ToString(CultureInfo.InvariantCulture), Configuration, Navigation.Uri);
         if (link.Href is null) return null;
         var url = new UriBuilder(link.Href);

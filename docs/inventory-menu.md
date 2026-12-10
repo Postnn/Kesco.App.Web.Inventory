@@ -4,9 +4,10 @@
 
 Поток данных и отображения:
 
-`Home.razor` → `InventoryMainMenu` → `InventoryMenuData` (Entities, read-only `Запросы`) → `InventoryMainMenuComposer` + `InventoryMenuUrlBuilder` → `ClayNavigationMenu` (Controls).
+`Home.razor` → `ClayInventoryMainMenu` (сборка `Clayzor.Lib.Web.Menu.Queries`) → `InventoryMenuData` (Entities, read-only `Запросы`) → `InventoryMainMenuComposer` + `InventoryMenuUrlBuilder` → `ClayNavigationMenu` (Controls).
 
 - `ClayNavigationMenu` не знает Inventory, SQL, `Запросы` или правила URL и пригодна для других приложений.
+- `ClayInventoryMainMenu`, URL-композиция и автоматический реестр справки вынесены в `Clayzor.Lib.Web.Menu.Queries`, как legacy `Kesco.Lib.Web.Menu.Inventory.V4`; Inventory и Locations используют одну сборку без ProjectReference друг на друга.
 - `InventoryMenuData` использует существующий scoped `DbManager`/`DynamicSql`; новый Repository/ORM не создавался.
 - На Home используется один существующий dynamic `ClayGrid`; второй механизм грида не создавался.
 - Повторное использование: `<ClayNavigationMenu Items="items" Options="options" />`, где `items` — `IReadOnlyList<ClayNavigationMenuItem>`.
@@ -143,8 +144,9 @@ Home разделена на navigation header, рабочую область г
 - Controls/Navigation: `ClayNavigationMenuItem.cs`, `ClayNavigationMenuOptions.cs`, `ClayNavigationMenu.razor`, `ClayNavigationMenu.razor.cs`, `ClayNavigationMenuPanel.razor`, `ClayNavigationMenuItemContent.razor`.
 - Controls/Grid: `ClayGridOptions.cs`, `ClayGrid.razor`, `ClayGrid.razor.cs`, `ClayGrid.Dynamic.cs`.
 - Controls assets: `wwwroot/js/clayNavigationMenu.js`, `wwwroot/js/clayTooltipViewport.js`, `wwwroot/css/clay.css`.
-- Inventory components: `Components/InventoryMainMenu.razor`, `Components/InventoryMainMenu.razor.cs`, `Components/Pages/Home.razor`, `Components/Pages/Home.razor.cs`, `Components/Pages/MenuTest.razor`, `Components/Layout/MainLayout.razor`, `Components/Layout/EntityFormLayout.razor`, `Components/App.razor`, `Program.cs`.
-- Inventory services/config/assets/docs: `Services/InventoryMenuUrlBuilder.cs`, `Services/InventoryMainMenuComposer.cs`, `web.config`, `wwwroot/css/app.css`, `docs/inventory-menu.md`.
+- Inventory components: `Components/Pages/Home.razor`, `Components/Pages/Home.razor.cs`, `Components/Pages/MenuTest.razor`, `Components/Layout/MainLayout.razor`, `Components/Layout/EntityFormLayout.razor`, `Components/App.razor`, `Program.cs`.
+- Menu.Queries: `ClayInventoryMainMenu.razor(.cs)`, `InventoryMenuUrlBuilder.cs`, `InventoryMainMenuComposer.cs`, `ClayInventoryFormHelp.cs`; отдельная RCL-сборка, используемая Inventory и Locations.
+- Inventory config/assets/docs: `web.config`, `wwwroot/css/app.css`, `docs/inventory-menu.md`; общие layout/menu/tree-стили перенесены в Controls `clay.css`.
 - Styles: `src/Clayzor.App.Web.Styles/Clayzor.App.Web.Styles.csproj`, `Program.cs`, `appsettings.json`; проект добавлен в `Clayzor.sln`.
 - Tests: `InventoryMenuTests.cs`, `ClayNavigationMenuTests.cs`, `InventoryHomeTests.cs`, `ClayGridReinitTests.cs`, `ClayGridSectionTests.cs`.
 
