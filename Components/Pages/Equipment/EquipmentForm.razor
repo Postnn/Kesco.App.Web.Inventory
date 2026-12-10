@@ -474,15 +474,19 @@
                         <Columns>
                             <ClayColumn TEntity="EquipmentAccount" ColumnId="1" TextSelector="@(item => item.Login)" />
                             <ClayColumn TEntity="EquipmentAccount" ColumnId="2">
-                                <CellTemplate>@AccountPasswordDisplay(context.Item)</CellTemplate>
+                                <CellTemplate>
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="equipment-account-password">
+                                        <span>@AccountPasswordDisplay(context.Item)</span>
+                                        <ClayButton Icon="@(_accountPasswords.ContainsKey(context.Item.Login) ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                                    Text="@(_accountPasswords.ContainsKey(context.Item.Login) ? "Скрыть пароль" : "Показать пароль")"
+                                                    Disabled="@_saving" OnClick="@(() => ToggleAccountPasswordAsync(context.Item))" />
+                                    </MudStack>
+                                </CellTemplate>
                             </ClayColumn>
                             <ClayColumn TEntity="EquipmentAccount" ColumnId="3" TextSelector="@(item => item.LimitedRights > 0 ? "Да" : "Нет")" />
                             <ClayColumn TEntity="EquipmentAccount" ColumnId="4" TextSelector="@(item => item.Notes)" />
                         </Columns>
                         <RowActions Context="item">
-                            <ClayButton Icon="@(_accountPasswords.ContainsKey(item.Login) ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
-                                        Text="@(_accountPasswords.ContainsKey(item.Login) ? "Скрыть пароль" : "Показать пароль")"
-                                        Disabled="@_saving" OnClick="@(() => ToggleAccountPasswordAsync(item))" />
                             <ClayButton Icon="@Icons.Material.Filled.Edit" Text="Изменить учётную запись"
                                         Disabled="@(!CanEditAccounts || _saving)" OnClick="@(() => OpenAccountDialogAsync(item))" />
                             <ClayButton Icon="@Icons.Material.Filled.Delete" Text="Удалить учётную запись"
