@@ -7,7 +7,7 @@
     <TitleContent>@(IsEdit ? "Изменение учётной записи" : "Новая учётная запись")</TitleContent>
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.EquipmentAccount" />
-        @if (IsEdit && PresenceTarget is null)
+        @if (IsEdit && ActivePresenceTarget is null)
         {
             <small role="status">Не удалось получить сведения о присутствии</small>
         }
@@ -16,7 +16,8 @@
             @EditorPresence
         }
         <div @ref="_sensitiveCancelRoot">
-        <ClayEditorFocusScope @key="ScopedInputVersion" Label="Учётная запись" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && !_loading && !_readinessInFlight && !_readFailed)" Inert="@CancelPending" AdvanceOnEnter="true">
+        @CommittedBaselineNotice
+        <ClayEditorFocusScope @key="ScopedInputVersion" Label="Учётная запись" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && !_loading && !_readinessInFlight && !_readFailed)" Inert="@EditorInputLocked" AdvanceOnEnter="true">
             @if (!string.IsNullOrWhiteSpace(_error))
             {
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
@@ -50,6 +51,12 @@
         {
             <ClayToolbarButton Options="_retryButtonOptions" OnClick="LoadSecretsAndRawAsync" Disabled="@(_loading || _readinessInFlight || CancelPending)" />
         }
+        @if (IsEdit && DeleteAccount is not null)
+        {
+            <ClayToolbarButton Options="DeleteButtonOptions" OnClick="DeleteAsync"
+                               Disabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending || _versionConflict || string.IsNullOrEmpty(OriginalVersion))" />
+        }
+        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending)" />
         <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending)" />
     </DialogActions>
 </MudDialog>
@@ -77,6 +84,7 @@
     private bool _versionConflict;
     private string _openingNotes = string.Empty;
     private byte _openingRights;
+    private string? _authorizedPassword;
 
     /// <summary>Идентификатор оборудования.</summary>
     [Parameter] public int EquipmentId { get; set; }
@@ -112,7 +120,18 @@
     }
 
     /// <inheritdoc />
-    protected override void OnDraftStateRestored() => _draftRestored = true;
+    protected override void OnDraftStateRestored()
+    {
+        _draftRestored = true;
+        _loginOptions.ReadOnly = IsEdit;
+    }
+
+    /// <summary>Родительская операция удаления исходного логина по подтверждённой версии.</summary>
+    [Parameter] public Func<string, Task<EquipmentEditorSaveResult?>>? DeleteAccount { get; set; }
+
+    private Task DeleteAsync() => IsEdit && DeleteAccount is { } delete && OriginalVersion is { Length: > 0 } version &&
+        !_loading && !_readinessInFlight && !_readFailed && !_versionConflict
+        ? DeleteSavedAsync(() => delete(version)) : Task.CompletedTask;
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -161,6 +180,7 @@
                 var snapshot = await Service.GetAccountEditSnapshotAsync(equipmentId, originalLogin!);
                 if (!IsSecretReadCurrent(version, equipmentId, originalLogin))
                     return;
+                _authorizedPassword = snapshot.Password;
                 if (!_pendingRawRetry || _retryRequiresReopen)
                     Password = snapshot.Password;
                 if (!_draftRestored && OriginalVersion is null && snapshot.LimitedRights == _openingRights &&
@@ -173,6 +193,7 @@
                 if (!IsSecretReadCurrent(version, equipmentId, originalLogin))
                     return;
                 Password = string.Empty;
+                _authorizedPassword = null;
                 _retryRequiresReopen |= _pendingRawRetry;
                 _readFailed = true;
                 _error = ex is UnauthorizedAccessException or InvalidOperationException
@@ -202,6 +223,8 @@
         }
         try
         {
+            if (IsEdit && EditorContext is not null && !_draftRestored && !_pendingRawRetry && !_versionConflict)
+                await AcceptLoadedDraftStateAsync();
             if (EditorContext is not null)
             {
                 if (_pendingRawRetry)
@@ -253,6 +276,7 @@
     internal void AcceptFreshResetPassword(string password)
     {
         Password = password;
+        _authorizedPassword = password;
         _versionConflict = false;
         _readFailed = false;
         _pendingRawRetry = false;
@@ -261,7 +285,13 @@
         _passwordOptions.ReadOnly = false;
     }
 
-    private Task Apply()
+    /// <inheritdoc />
+    protected override Func<bool> TrackUnsubmittedSensitiveInput(EquipmentAccountDialogResult draft)
+        => () => !string.Equals(Password, draft.Password, StringComparison.Ordinal);
+
+    private Task Apply() => SubmitAsync(true);
+
+    private Task SubmitAsync(bool closeAfterSave)
     {
         if (!IsEditorCurrent())
         {
@@ -271,8 +301,14 @@
         if (_loading || _readinessInFlight || _readFailed || _versionConflict)
             return Task.CompletedTask;
         Login = OriginalLogin ?? Login.Trim();
+        if (IsEdit && EditorContext is not null && !_saving && !_saveBlocked && !CancelPending &&
+            !RawRestoreBlocked && _authorizedPassword is { } originalPassword &&
+            string.Equals(originalPassword, Password, StringComparison.Ordinal) &&
+            !IsFieldChanged(nameof(OriginalVersion), OriginalVersion) &&
+            !IsFieldChanged(nameof(LimitedRights), LimitedRights) && !IsFieldChanged(nameof(Notes), Notes))
+            return closeAfterSave ? CancelScopedAsync() : Task.CompletedTask;
         var draft = new EquipmentAccountDialogResult(
             Login, Password, LimitedRights == true, Notes ?? string.Empty) { OriginalVersion = OriginalVersion };
-        return ApplyAsync(draft, () => Login.Length == 0 ? "Укажите логин." : null);
+        return ApplyAsync(draft, () => Login.Length == 0 ? "Укажите логин." : null, closeAfterSave);
     }
 }

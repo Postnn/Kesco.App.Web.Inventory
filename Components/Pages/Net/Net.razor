@@ -26,11 +26,16 @@
         </ClayToolbar>
     </Toolbar>
     <ChildContent>
+        @if (_windowNotice is not null)
+        {
+            <MudAlert Severity="Severity.Warning">@_windowNotice</MudAlert>
+        }
         @if (_loadError is not null)
         {
             <MudAlert Severity="Severity.Error">
                 <div class="d-flex flex-wrap gap-2 align-center">
                     <span>@_loadError</span>
+                    <ClayInlineErrorDetails Text="@_loadErrorDetails" />
                     <ClayToolbarButton Options="_retryOptions" Disabled="@_loading" OnClick="RetryLoadAsync" />
                 </div>
             </MudAlert>
@@ -49,6 +54,14 @@
             if (CurrentUser is null)
             {
                 <MudAlert Severity="Severity.Warning">Текущий пользователь не определён. Изменение и перезапуск PoE запрещены.</MudAlert>
+            }
+            @if (CurrentInputErrors is { Count: > 0 } errors)
+            {
+                <MudAlert Severity="Severity.Error" data-testid="net-validation-summary">
+                    <strong>Неверно заполнены поля</strong>
+                    <ul>@foreach (var error in errors) { <li>@error</li> }</ul>
+                    <div>Запись не может быть сохранена.</div>
+                </MudAlert>
             }
             @if (!string.IsNullOrWhiteSpace(_validationMessage))
             {

@@ -3,6 +3,8 @@ using Clayzor.Lib.Web.Controls.Components.Grid;
 using Clayzor.Lib.Web.Controls.Services;
 using Dapper;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using MudBlazor;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Default;
 
@@ -46,6 +48,16 @@ public partial class Finder
 
     private async Task OpenEquipmentAsync(int id)
     {
-        if (!await Windows.OpenAsync(EquipmentUrl(id), $"equipment-form:{id}")) Error = "Браузер заблокировал открытие карточки.";
+        var ct = ContextToken;
+        try
+        {
+            if (!await Windows.OpenAsync(EquipmentUrl(id), $"equipment-form:{id}", ct) && !ct.IsCancellationRequested && !CanRetry)
+                Report("Браузер заблокировал открытие карточки.", Severity.Warning);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
+        {
+            if (!ct.IsCancellationRequested && !CanRetry) Report("Не удалось открыть карточку оборудования.", Severity.Warning);
+        }
     }
 }

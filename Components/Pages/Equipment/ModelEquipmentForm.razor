@@ -35,7 +35,12 @@
 
     @if (!string.IsNullOrWhiteSpace(_validationMessage))
     {
-        <MudAlert Severity="Severity.Error" Class="mb-3">@_validationMessage</MudAlert>
+        <MudAlert Severity="Severity.Error" Class="mb-3">
+            @foreach (var line in _validationMessage.Split('\n'))
+            {
+                <div>@line</div>
+            }
+        </MudAlert>
     }
     @if (_inputNotice is not null)
     {
@@ -75,14 +80,16 @@
                                         SelectedItemChanged="OnEquipmentTypeChanged"
                                         Options="_typeOptions" />
                         </ClayFieldChange>
-                        <ClayCheckbox State="_sortTypesByName" StateChanged="OnTypeSortChanged"
-                                      Label="сортировать типы в списке по алфавиту" />
+                        <div class="model-equipment-type-sort">
+                            <ClayCheckbox State="_sortTypesByName" StateChanged="OnTypeSortChanged"
+                                          Label="сортировать типы в списке по алфавиту" />
+                        </div>
                     </div>
                 </div>
 
                 <div class="model-equipment-row">
                     <ClayFieldChange Changed="@(baseline is not null && baseline.Name != _model.Name)" RawBaseline="@(_canEdit && baseline is not null ? baseline.Name ?? string.Empty : null)">
-                        <ClayTextBox @bind-Value="_model.Name" Options="_modelNameOptions" />
+                        <ClayTextBox Value="@_model.Name" ValueChanged="@(value => ChangeDuplicateFieldAsync(value, false))" Options="_modelNameOptions" />
                     </ClayFieldChange>
                 </div>
 
@@ -100,15 +107,19 @@
                     </ClayFieldChange>
                 </div>
 
-                <div class="model-equipment-row">
+                <div class="model-equipment-row" @ref="_partNumberRow">
                     <ClayFieldChange Changed="@(baseline is not null && baseline.PartNumber != _model.PartNumber)" RawBaseline="@(_canEdit && baseline is not null ? baseline.PartNumber ?? string.Empty : null)">
-                        <ClayTextBox @bind-Value="_model.PartNumber" Options="_partNumberOptions" />
+                        <ClayTextBox Value="@_model.PartNumber" ValueChanged="@(value => ChangeDuplicateFieldAsync(value, true))" Options="_partNumberOptions" />
                     </ClayFieldChange>
+                    @if (DuplicateNotice is { } duplicateNotice)
+                    {
+                        <MudText Color="Color.Error" Typo="Typo.caption" role="alert">@duplicateNotice</MudText>
+                    }
                 </div>
 
                 @if (ShowMonitor)
                 {
-                    <div class="model-equipment-row">
+                    <div class="model-equipment-row model-equipment-numeric-row">
                         <ClayFieldChange Changed="@(baseline is not null && baseline.MonitorSize != _model.MonitorSize)">
                             <ClayNumber Value="MonitorSize" ValueChanged="OnMonitorSizeChanged" Options="_monitorSizeOptions" />
                         </ClayFieldChange>

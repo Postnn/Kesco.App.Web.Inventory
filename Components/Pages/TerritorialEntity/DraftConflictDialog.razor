@@ -24,7 +24,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Отмена</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_choices.Count != Conflicts.Count)" OnClick="Confirm">Сохранить выбор</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_choices.Count != Conflicts.Count)" OnClick="Confirm">Применить выбор</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -39,12 +39,13 @@
     private void SetChoice(DraftFieldConflict conflict, bool? value)
     {
         if (value.HasValue) _choices[conflict.Field.Path] = value.Value;
+        else _choices.Remove(conflict.Field.Path);
     }
 
     private void Cancel() => Dialog?.Cancel();
     private void Confirm()
     {
         if (_choices.Count == Conflicts.Count)
-            Dialog?.Close(DialogResult.Ok(_choices));
+            Dialog?.Close(DialogResult.Ok<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool>(_choices, StringComparer.Ordinal)));
     }
 }

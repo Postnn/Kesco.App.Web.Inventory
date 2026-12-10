@@ -6,6 +6,8 @@ using Clayzor.Lib.Web.Controls.Services;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Data.SqlClient;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
 
@@ -63,8 +65,8 @@ public partial class ModelEquipmentForm
             var parameters = new DialogParameters<ClayEditorCancelDialog>();
             if (id <= 0)
                 parameters.Add(dialog => dialog.ResetText, "Отменить мои изменения и начать заново");
-            var dialog = await DialogService.ShowAsync<ClayEditorCancelDialog>("Отмена изменений", parameters,
-                new DialogOptions { CloseButton = true, CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small });
+            var dialog = await DialogService.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений", parameters,
+                new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseButton = true, CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small });
             DialogResult? result;
             try { result = await dialog.Result.WaitAsync(token); }
             catch (OperationCanceledException) when (token.IsCancellationRequested)

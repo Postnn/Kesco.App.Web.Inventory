@@ -4,9 +4,12 @@ using Clayzor.Lib.Web.Controls.Components;
 using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Components.Select;
 using Clayzor.Lib.Web.Controls.Services;
+using Kesco.App.Web.Inventory.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
 
@@ -104,6 +107,43 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
     private (int Id, int InitialType) _loadedKey = (-1, 0);
     private EquipmentModelWriteBaseline? _writeBaseline;
     private string? _validationMessage;
+    private const string DuplicateMessage = "Уже существует модель оборудования с указанными наименованием и PN";
+    private (EquipmentModel Model, string Name, string? PartNumber, string Message)? _duplicateNotice;
+    private int _duplicateProbeVersion;
+    private ElementReference _partNumberRow;
+
+    private string? DuplicateNotice => _duplicateNotice is { } notice && _model == notice.Model &&
+        _model.Name == notice.Name && _model.PartNumber == notice.PartNumber ? notice.Message : null;
+
+    private async Task ChangeDuplicateFieldAsync(string? value, bool partNumber)
+    {
+        if (_model is not { } model || !_canEdit)
+            return;
+        if (partNumber) model.PartNumber = value ?? string.Empty;
+        else model.Name = value ?? string.Empty;
+        _duplicateNotice = null;
+        var request = new EquipmentModel { Id = model.Id, Name = model.Name, PartNumber = model.PartNumber };
+        var probe = ++_duplicateProbeVersion;
+        var version = _loadVersion;
+        var token = _pageCts.Token;
+        bool Current() => IsCurrentSave(model, version) && probe == _duplicateProbeVersion &&
+            model.Name == request.Name && model.PartNumber == request.PartNumber;
+        if (_saving || string.IsNullOrWhiteSpace(request.Name))
+            return;
+        try
+        {
+            await Task.Delay(200, token);
+            if (!Current()) return;
+            if (await EquipmentModel.HasDuplicateAsync(Db, request, token) && Current())
+                _duplicateNotice = (model, request.Name, request.PartNumber, DuplicateMessage);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested || !Current()) { }
+        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
+        {
+            if (Current())
+                _duplicateNotice = (model, request.Name, request.PartNumber, "Не удалось проверить совпадение модели и PN.");
+        }
+    }
 
     /// <summary>Идентификатор редактируемой модели.</summary>
     [SupplyParameterFromQuery(Name = "id")]
@@ -180,6 +220,7 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
         _writeBaseline = null;
         CurrentUser = null;
         _validationMessage = null;
+        _duplicateNotice = null;
         _model = null;
         _selectedType = null;
         _equipmentTypeId = null;
@@ -375,17 +416,34 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
             if (_form is not null)
             {
                 await _form.ValidateAsync();
-                if (!IsCurrentSave(model, version) || !_form.IsValid) return;
+                if (!IsCurrentSave(model, version)) return;
             }
-            if (model.Validate() is { } validation)
+            var validation = model.ValidateAll();
+            if (validation.Count > 0)
             {
-                _validationMessage = validation;
+                _validationMessage = string.Join("\n", validation.Append("Запись не может быть сохранена."));
                 return;
             }
-            if (await EquipmentModel.HasDuplicateAsync(Db, model, _pageCts.Token))
+            if (_form?.IsValid == false)
             {
-                if (IsCurrentSave(model, version))
-                    _validationMessage = "Модель с таким наименованием и PN уже существует.";
+                _validationMessage = "Запись не может быть сохранена. Проверьте формат введённых данных.";
+                return;
+            }
+            var duplicateName = model.Name;
+            var duplicatePartNumber = model.PartNumber;
+            var duplicate = await EquipmentModel.HasDuplicateAsync(Db, model, _pageCts.Token);
+            if (!IsCurrentSave(model, version)) return;
+            if (model.Name != duplicateName || model.PartNumber != duplicatePartNumber)
+            {
+                _validationMessage = "Имя модели или PN изменились во время проверки. Повторите сохранение.";
+                return;
+            }
+            if (duplicate)
+            {
+                _duplicateNotice = (model, duplicateName, duplicatePartNumber, DuplicateMessage);
+                try { await JS.InvokeVoidAsync("clayModelEquipmentForm.focusPartNumber", _pageCts.Token, _partNumberRow); }
+                catch (Microsoft.JSInterop.JSException) { }
+                catch (Microsoft.JSInterop.JSDisconnectedException) { }
                 return;
             }
             if (!IsCurrentSave(model, version)) return;
@@ -400,8 +458,9 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
                     var writtenOff = usage.WrittenOff > 0 ? $", из них списано {usage.WrittenOff}" : string.Empty;
                     var confirmed = await ConfirmAsync(
                         "Внимание!",
-                        $"С этой моделью связано {usage.Total} единиц оборудования{writtenOff}. " +
-                        "Изменение типа изменит характеристики этого оборудования. Продолжить?");
+                        $"В базе данных сохранено {usage.Total} единиц оборудования данной модели{writtenOff}.\n" +
+                        "Изменяя тип оборудования Вы изменяете характеристики этого оборудования!\n" +
+                        "Вы уверены, что хотите изменить тип оборудования?");
                     if (!IsCurrentSave(model, version) || !confirmed) return;
                     confirmedTypeId = requestedTypeId;
                 }
@@ -493,7 +552,7 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
                 return;
             _allowNavigation = true;
             _loadedKey = (id, 0);
-            Navigation.NavigateTo($"/Equipment/ModelEquipmentForm?id={id}", replace: true);
+            Navigation.NavigateTo(InventoryMenuUrlBuilder.BuildInternalCardLink(Navigation.BaseUri, "Equipment/ModelEquipmentForm", id), replace: true);
         }
     }
 
@@ -550,21 +609,49 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.ConfirmText, "Да" },
             { dialog => dialog.CancelText, "Нет" },
         };
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>(title, parameters);
+        var dialog = await DialogService.ShowExAsync<ConfirmDialog>(title, parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
         var result = await dialog.Result;
         return result is not null && !result.Canceled;
     }
 
-    private Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceSearchAsync(ClaySelectAdvancedSearchContext context)
-    {
-        var url = AppendQuery(GetConfiguredUrl("URI_resource_search"), $"search={Uri.EscapeDataString(context.SearchText)}");
-        return AdvancedSearchService.OpenAsync<ResourceLookup, int?>(url, _pageCts.Token);
-    }
+    private Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceSearchAsync(ClaySelectAdvancedSearchContext context) =>
+        OpenResourceChoiceAsync("URI_resource_search", context);
 
-    private Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceCreateAsync(ClaySelectAdvancedSearchContext context)
+    private Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceCreateAsync(ClaySelectAdvancedSearchContext context) =>
+        OpenResourceChoiceAsync("URI_resource_form", context);
+
+    private async Task<ClaySelectExternalResult<ResourceLookup, int?>?> OpenResourceChoiceAsync(
+        string key, ClaySelectAdvancedSearchContext context)
     {
-        var url = AppendQuery(GetConfiguredUrl("URI_resource_form"), $"search={Uri.EscapeDataString(context.SearchText)}");
-        return AdvancedSearchService.OpenAsync<ResourceLookup, int?>(url, _pageCts.Token);
+        if (_model is not { } model || CurrentUser is not { } actor || !ModelFocusReady) return null;
+        var version = _loadVersion;
+        var priorId = model.ResourceId;
+        var token = _pageCts.Token;
+        bool Current() => !token.IsCancellationRequested && IsCurrentSave(model, version) && ModelFocusReady &&
+            CurrentUser?.Id == actor.Id && model.ResourceId == priorId;
+
+        try
+        {
+            var url = AppendQuery(GetConfiguredUrl(key), $"search={Uri.EscapeDataString(context.SearchText)}");
+            var result = await AdvancedSearchService.OpenAsync<ResourceLookup, int?>(url, token);
+            if (result is null || !Current()) return null;
+            var id = result.ContainsItem ? result.Item?.Id : result.Value;
+            var item = id is > 0 ? await ResourceSource.GetByIdAsync(id, token) : null;
+            if (!Current()) return null;
+            if (item is null || item.Id != id)
+            {
+                _validationMessage = "Выбранный ресурс больше недоступен. Повторите выбор.";
+                return null;
+            }
+            return ClaySelectExternalResult<ResourceLookup, int?>.FromItem(item);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or ArgumentException or
+            Microsoft.Data.SqlClient.SqlException or TimeoutException)
+        {
+            if (Current()) _validationMessage = "Не удалось завершить выбор ресурса. Повторите попытку.";
+            return null;
+        }
     }
 
     private async Task OpenResourceViewAsync(ResourceLookup resource) =>
@@ -573,7 +660,9 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
     private async Task OpenPhoneTemplateAsync()
     {
         if (_model is not null)
-            await JS.InvokeVoidAsync("clayOpen", $"/Equipment/PhoneTemplateForm?id={_model.Id}", "_blank");
+            await JS.InvokeVoidAsync("clayOpen",
+                InventoryMenuUrlBuilder.BuildInternalCardLink(Navigation.BaseUri, "Equipment/PhoneTemplateForm", _model.Id),
+                "_blank");
     }
 
     private string GetConfiguredUrl(string key) => Configuration[key] is { Length: > 0 } url

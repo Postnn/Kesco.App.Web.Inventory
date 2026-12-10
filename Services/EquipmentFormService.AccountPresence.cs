@@ -1,3 +1,4 @@
+using Clayzor.Lib.DALC;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Clayzor.Lib.Entities.Inventory;
@@ -39,7 +40,7 @@ public partial class EquipmentFormService
             async (connection, principal, employeeId, token) =>
             {
                 var actor = await RequireAccountAccessAsync(connection, null, principal, employeeId, equipmentId, token);
-                var stored = await connection.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
+                var stored = await connection.QuerySingleOrDefaultWithSqlContextAsync<string>(new CommandDefinition(
                     EquipmentChildPresenceQueries.AccountPresenceLogin,
                     new { EquipmentId = equipmentId, Login = new DbString { Value = canonicalLogin, IsAnsi = true, Length = 50 } },
                     cancellationToken: token));

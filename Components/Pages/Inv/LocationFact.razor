@@ -31,8 +31,8 @@
             <ClayButton Icon="@Icons.Material.Filled.Refresh" Text="Обновить список оборудования" Disabled="@(_site is null)" OnClick="RefreshAsync" />
         </div>
     </div>
-    @if (_busy || !_ready && _message is null) { <MudProgressLinear Class="my-2" Indeterminate="true" /> }
-    @if (_message is not null) { <MudAlert Severity="Severity.Warning" Class="my-2">@_message</MudAlert> }
+    @if (_busy || !_ready && PageMessage is null) { <MudProgressLinear Class="my-2" Indeterminate="true" /> }
+    @if (PageMessage is not null) { <MudAlert Severity="@_pageMessageSeverity" Class="my-2">@PageMessage</MudAlert> }
     @if (_workplaceRawIncomplete)
     {
         <MudAlert Severity="Severity.Warning" Class="my-2">
@@ -120,7 +120,19 @@
             {
                 <MudAlert Severity="Severity.Warning">Ввод восстановлен частично. Сохранение приостановлено.</MudAlert>
             }
-            @if (_dialogError is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_dialogError</MudAlert> }
+            @if (DialogError is not null)
+            {
+                <MudAlert Severity="@(_dialogWriteFailed ? Severity.Error : Severity.Warning)" Class="mb-2">
+                    @DialogError
+                    @if (_dialogFailureDetails is not null)
+                    {
+                        <details>
+                            <summary>Подробности ошибки</summary>
+                            <pre>@_dialogFailureDetails.ToString()</pre>
+                        </details>
+                    }
+                </MudAlert>
+            }
             @if (_pending is { } pending)
             {
             var editorVersion = _dialogVersion;
@@ -153,9 +165,14 @@
                 }
                 else
                 {
-                    @if (pending.Equipment.BookedLocationId is not null)
-                    { <MudText>Расположение оборудования [@pending.Equipment.FactName] не менялось с момента проведения последней инвентаризации: [@pending.Equipment.BookedLocationName].</MudText> }
-                    <MudText>Выполнить перемещение оборудования [@pending.Equipment.FactName] на текущее место инвентаризации?</MudText>
+                    @if (!string.IsNullOrEmpty(pending.Equipment.BookedLocationName))
+                    {
+                        <MudText>Расположение оборудования [@pending.Equipment.FactName] не менялось с момента проведения последней инвентаризации: [@pending.Equipment.BookedLocationName]. Выполнить перемещение оборудования на текущее место инвентаризации?</MudText>
+                    }
+                    else
+                    {
+                        <MudText>Выполнить перемещение оборудования [@pending.Equipment.FactName] на текущее место инвентаризации?</MudText>
+                    }
                 }
             </div>
             }

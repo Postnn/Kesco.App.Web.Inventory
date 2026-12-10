@@ -35,30 +35,37 @@
                 <div class="equipment-ins-row">
                     <ClayFieldChange Changed="@IsFieldChanged(nameof(EmployeeId), EmployeeId)" WatchLookupRaw="true">
                         <ClaySelect TItem="Employee" TValue="int?"
-                                    DataSource="EmployeeSource"
+                                    DataSource="ResponsibleEmployeeSource"
                                     ValueSelector="@(item => (int?)item.Id)"
                                     TextSelector="@(item => item.Name)"
                                     ViewItem="EmployeeViewItem"
-                                    @bind-Value="EmployeeId"
+                                    Value="EmployeeId" ValueChanged="ChangeEmployeeId"
+                                    SelectedItemChanged="ResolveEmployeeNotice"
                                     Options="_employeeOptions" />
                     </ClayFieldChange>
+                    @if (EmployeeId == _employeeNoticeId && _employeeNotice is not null)
+                    {
+                        <MudAlert Severity="Severity.Error">@_employeeNotice</MudAlert>
+                    }
                 </div>
                 <div class="equipment-ins-row">
-                    <ClayDateTime @bind-Date="FromDate" @bind-Time="FromTime" Options="_fromOptions"
+                    <ClayDateTime Date="FromDate" DateChanged="ChangeFromDate" Time="FromTime" TimeChanged="ChangeFromTime" Options="_fromOptions"
                                   DateModified="@IsFieldChanged(nameof(FromDate), FromDate)"
                                   TimeModified="@IsFieldChanged(nameof(FromTime), FromTime)"
                                   DateRawBaseline="@OpeningFieldDate(nameof(FromDate), _fromOptions.DateFormat)"
                                   TimeRawBaseline="@OpeningFieldTime(nameof(FromTime), _fromOptions.TimeFormat)" />
+                    @DateNotice(_fromChanged, FromDate, FromTime)
                 </div>
             }
             @if (Mode == EquipmentResponsibleDialogMode.Withdraw)
             {
                 <div class="equipment-ins-row">
-                    <ClayDateTime @bind-Date="ToDate" @bind-Time="ToTime" Options="_toOptions"
+                    <ClayDateTime Date="ToDate" DateChanged="ChangeToDate" Time="ToTime" TimeChanged="ChangeToTime" Options="_toOptions"
                                   DateModified="@IsFieldChanged(nameof(ToDate), ToDate)"
                                   TimeModified="@IsFieldChanged(nameof(ToTime), ToTime)"
                                   DateRawBaseline="@OpeningFieldDate(nameof(ToDate), _toOptions.DateFormat)"
                                   TimeRawBaseline="@OpeningFieldTime(nameof(ToTime), _toOptions.TimeFormat)" />
+                    @DateNotice(_toChanged, ToDate, ToTime)
                 </div>
                 @if (RequireLocation)
                 {
@@ -158,6 +165,38 @@
     [Parameter] public bool FreshOriginalActive { get; set; }
 
     private bool _originalInitialized;
+    private bool _fromChanged;
+    private bool _toChanged;
+    private IClaySelectDataSource<Employee, int?>? _requiredEmployeeSource;
+    private IClaySelectDataSource<Employee, int?> ResponsibleEmployeeSource =>
+        _requiredEmployeeSource ??= EmployeeSource.WithRequiredResolution();
+    private int? _employeeNoticeId;
+    private string? _employeeNotice;
+
+    private enum LegacyEmployeeStatus { PersonalGuest = 2, Fired = 3, Guest = 4, Outlier = 5 }
+
+    private void ChangeEmployeeId(int? id)
+    {
+        EmployeeId = id;
+        _employeeNoticeId = null;
+        _employeeNotice = null;
+    }
+
+    private void ResolveEmployeeNotice(Employee? employee)
+    {
+        if (employee is not null && employee.Id != EmployeeId)
+            return;
+        _employeeNoticeId = EmployeeId;
+        _employeeNotice = EmployeeId is null ? null : employee is null ? "Сотрудник не доступен" :
+            ((LegacyEmployeeStatus?)employee.EmploymentStatus) switch
+            {
+                LegacyEmployeeStatus.PersonalGuest => "гость персональный",
+                LegacyEmployeeStatus.Fired => "уволен",
+                LegacyEmployeeStatus.Guest => "гость по гостевой карточке",
+                LegacyEmployeeStatus.Outlier => "посторонный",
+                _ => null,
+            };
+    }
     private string Title => Mode switch
     {
         EquipmentResponsibleDialogMode.Issue => "Выдача оборудования",
@@ -187,13 +226,33 @@
         await JS.InvokeVoidAsync("clayOpen", EquipmentIns.BuildEditUrl(Configuration["URI_user_form"]!, employee.Id), "_blank");
 
     /// <inheritdoc />
-    protected override void OnDraftStateRestored() => OnParametersSet();
+    protected override void OnDraftStateRestored()
+    {
+        _fromChanged = IsFieldChanged(nameof(FromDate), FromDate) || IsFieldChanged(nameof(FromTime), FromTime);
+        _toChanged = IsFieldChanged(nameof(ToDate), ToDate) || IsFieldChanged(nameof(ToTime), ToTime);
+        OnParametersSet();
+    }
+
+    private void ChangeFromDate(DateTime? date) { FromDate = date; _fromChanged = true; }
+    private void ChangeFromTime(TimeSpan? time) { FromTime = time; _fromChanged = true; }
+    private void ChangeToDate(DateTime? date) { ToDate = date; _toChanged = true; }
+    private void ChangeToTime(TimeSpan? time) { ToTime = time; _toChanged = true; }
+
+    private RenderFragment DateNotice(bool changed, DateTime? day, TimeSpan? time) => @<text>
+        @if (changed && day is { } date && date.Date.Add(time ?? TimeSpan.Zero) is var value && value != Now)
+        {
+            <MudAlert Severity="@(value > Now ? Severity.Error : Severity.Info)">
+                @(value > Now ? "дата/время больше текущего" : "дата меньше текущей")
+            </MudAlert>
+        }
+    </text>;
 
     private async Task Apply()
     {
         var now = GetNow is null ? Now : await GetNow();
         if (!IsEditorCurrent())
             return;
+        Now = now;
         var from = FromDate?.Date.Add(FromTime ?? TimeSpan.Zero);
         var to = ToDate?.Date.Add(ToTime ?? TimeSpan.Zero);
         var draft = new EquipmentResponsibleDialogResult(
@@ -213,25 +272,42 @@
             var originalError = Original.ValidateFresh(FreshOriginal, FreshOriginalActive);
             if (originalError is not null)
                 return originalError;
-            if (Mode == EquipmentResponsibleDialogMode.Withdraw && (ToDate is null || ToTime is null))
-                return "Укажите дату и время изъятия.";
-            if (Mode == EquipmentResponsibleDialogMode.Withdraw && EmployeeId is not null && (FromDate is null || FromTime is null))
-                return "Для следующего ответственного укажите дату и время начала.";
-            if (Mode == EquipmentResponsibleDialogMode.Withdraw && EmployeeId is not null && EmployeeId == CurrentEmployeeId)
-                return "Следующий ответственный должен отличаться от действующего.";
+            if (Mode == EquipmentResponsibleDialogMode.Withdraw)
+            {
+                if (ToDate is null)
+                    return "Не указана дата изъятия оборудования!";
+                if (ToTime is null)
+                    return "Не указано время изъятия оборудования!";
+                if (EmployeeId is not null && FromDate is null)
+                    return "Не указана дата выдачи оборудования!";
+                if (EmployeeId is not null && FromTime is null)
+                    return "Не указано время выдачи оборудования!";
+                if (EmployeeId is not null && EmployeeId == CurrentEmployeeId)
+                    return "Указанный сотрудник уже является ответственным за это оборудование!";
+            }
         }
-        else if (EmployeeId is null || FromDate is null || FromTime is null)
-            return "Укажите сотрудника, дату и время выдачи.";
-        if (RequireLocation && (LocationId is null || LocationId == (int)Clayzor.Lib.Entities.Расположения.На_руках))
-            return "Выберите новое расположение, отличное от «На руках».";
+        else
+        {
+            if (EmployeeId is null or <= 0)
+                return "Не указан новый ответственный сотрудник!";
+            if (FromDate is null)
+                return "Не указана дата выдачи оборудования!";
+            if (FromTime is null)
+                return "Не указано время выдачи оборудования!";
+        }
+        if (RequireLocation && LocationId is null or <= 0)
+            return "Не указано новое расположение оборудования.";
+        if (RequireLocation && LocationId == (int)Clayzor.Lib.Entities.Расположения.На_руках)
+            return "Расположение 'На руках' не может быть выбрано для данного оборудования.";
         if (from > now || to > now)
             return "Дата и время не могут быть в будущем.";
         var periodStart = Mode == EquipmentResponsibleDialogMode.Withdraw
             ? EmployeeId is not null ? from : to ?? from
             : from;
-        if (ReturnDate is not null && periodStart is not null &&
-            (ReturnDate.Value.Date < periodStart.Value.Date || ReturnDate.Value.Date > now.Date.AddMonths(3)))
-            return "Срок возврата должен быть не раньше начала периода и не позднее трёх месяцев.";
+        if (ReturnDate?.Date < periodStart?.Date)
+            return "Срок возврата оборудования не может быть меньше времени его расположения!";
+        if (ReturnDate?.Date > now.Date.AddMonths(3))
+            return "Невозможно временно выдать оборудования больше чем на 3 месяца!";
         return null;
     }
 }

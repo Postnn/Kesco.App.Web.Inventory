@@ -62,8 +62,30 @@ public partial class LocationFact : IAsyncDisposable
     private int? _equipmentId;
     private int _equipmentVersion;
     private int _dialogVersion;
-    private string? _message;
-    private string? _dialogError;
+    private string? _pageMessage;
+    private Severity _pageMessageSeverity = Severity.Warning;
+    private string? PageMessage
+    {
+        get => _pageMessage;
+        set
+        {
+            _pageMessage = value;
+            _pageMessageSeverity = Severity.Warning;
+        }
+    }
+    private string? _dialogMessage;
+    private bool _dialogWriteFailed;
+    private Exception? _dialogFailureDetails;
+    private string? DialogError
+    {
+        get => _dialogMessage;
+        set
+        {
+            _dialogMessage = value;
+            _dialogWriteFailed = false;
+            _dialogFailureDetails = null;
+        }
+    }
     private string _notes = "";
     private bool _itOnly;
     private bool _scanner;
@@ -165,10 +187,10 @@ public partial class LocationFact : IAsyncDisposable
             try
             {
                 CurrentUser = await Employee.GetCurrentWithRolesAsync(Db, await PrincipalAsync(), Token);
-                if (CurrentUser is null) { _message = "Не удалось подтвердить текущего сотрудника."; return; }
+                if (CurrentUser is null) { PageMessage = "Не удалось подтвердить текущего сотрудника."; return; }
                 if (!CurrentUser.HasRole(LocationFactData.RequiredRole))
                 {
-                    _message = "Доступен просмотр учётного списка. Для подтверждения нужна роль специалиста по инвентаризации.";
+                    PageMessage = "Доступен просмотр учётного списка. Для подтверждения нужна роль специалиста по инвентаризации.";
                     _focusLocation = true;
                     return;
                 }
@@ -214,7 +236,7 @@ public partial class LocationFact : IAsyncDisposable
                     _broken = draft?.Broken ?? sent!.Broken;
                     _scanOperation = draft?.Scanner == true;
                     _conflict = draft?.Conflict == true;
-                    _dialogError = _message;
+                    DialogError = PageMessage;
                     if (!_blocked)
                         await CheckWriteAccessAsync(_pending);
                     if (_confirmedCleanup is null)
@@ -236,17 +258,17 @@ public partial class LocationFact : IAsyncDisposable
 
                 if (workplace is null) await SaveWorkplaceAsync();
                 _restoreWorkplaceRaw = restore.HasDraft;
-                if (intendedSite is > 0 && _site is null && _message is null)
-                    _message = "Сохранённое расположение закрыто или недоступно.";
+                if (intendedSite is > 0 && _site is null && PageMessage is null)
+                    PageMessage = "Сохранённое расположение закрыто или недоступно.";
                 if (_site is not null) await ReadRowsAsync();
-                if (_pending is not null && _site?.Id != _pending.Site.Id && _dialogError is null)
-                    _dialogError = "Проверьте доступность сохранённого расположения перед подтверждением.";
+                if (_pending is not null && _site?.Id != _pending.Site.Id && DialogError is null)
+                    DialogError = "Проверьте доступность сохранённого расположения перед подтверждением.";
                 UpdateSearchOptions();
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _blocked = true;
-                _message = "Не удалось загрузить данные или восстановить черновик инвентаризации.";
+                PageMessage = "Не удалось загрузить данные или восстановить черновик инвентаризации.";
             }
             finally
             {
@@ -354,7 +376,7 @@ public partial class LocationFact : IAsyncDisposable
             if (id is > 0)
             {
                 _site = await LocationFactData.ReadSiteAsync(Db, id.Value, Token);
-                if (_site is null) { _message = "Расположение закрыто или недоступно."; return; }
+                if (_site is null) { PageMessage = "Расположение закрыто или недоступно."; return; }
             }
             else _siteChoice = null;
 
@@ -362,7 +384,7 @@ public partial class LocationFact : IAsyncDisposable
             await ReadRowsAsync();
             if (_site is not null && _workplaceRawIncomplete) _restoreWorkplaceRaw = true;
         }
-        catch (Exception e) when (e is not OperationCanceledException) { _message = "Не удалось загрузить расположение или список оборудования."; }
+        catch (Exception e) when (e is not OperationCanceledException) { PageMessage = "Не удалось загрузить расположение или список оборудования."; }
         finally { UpdateSearchOptions(); _busy = false; }
     }
 
@@ -398,14 +420,14 @@ public partial class LocationFact : IAsyncDisposable
         if (_busy) return;
         _busy = true;
         try { await ReadRowsAsync(); }
-        catch (Exception e) when (e is not OperationCanceledException) { _rows = []; _message = "Не удалось обновить список оборудования."; }
+        catch (Exception e) when (e is not OperationCanceledException) { _rows = []; PageMessage = "Не удалось обновить список оборудования."; }
         finally { _busy = false; }
     }
 
     private async Task ReadRowsAsync()
     {
         _rows = _site is null ? [] : await LocationFactData.ListAsync(Db, _site.Id, _itOnly, _responsibleId, Token);
-        if (!_blocked && CanConfirm) _message = null;
+        if (!_blocked && CanConfirm) PageMessage = null;
     }
 
     private void UpdateSearchOptions()
@@ -423,8 +445,8 @@ public partial class LocationFact : IAsyncDisposable
         if (_busy || !CanConfirm || _pending is not null || _site is not { } site) return;
         _busy = true;
         _equipmentId = id;
-        _dialogError = null;
-        _message = null;
+        DialogError = null;
+        PageMessage = null;
         var immediate = false;
         try
         {
@@ -439,10 +461,15 @@ public partial class LocationFact : IAsyncDisposable
             immediate = scan && !_askRelocation && _serverWriteChecked;
             if (!immediate) ShowDialog();
         }
-        catch (LocationFactConflict error) { _message = error.Message; }
+        catch (LocationFactMissingOwner error)
+        {
+            PageMessage = error.Message;
+            _pageMessageSeverity = Severity.Error;
+        }
+        catch (LocationFactConflict error) { PageMessage = error.Message; }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            if (_pending is null) _message = "Не удалось загрузить данные для подтверждения.";
+            if (_pending is null) PageMessage = "Не удалось загрузить данные для подтверждения.";
             else { BlockStorage("Не удалось сохранить черновик в браузере."); ShowDialog(); }
         }
         finally
@@ -485,10 +512,10 @@ public partial class LocationFact : IAsyncDisposable
     {
         if (!CanSubmitPending || _pending is null) return Task.CompletedTask;
         if (LocationFactData.Validate(_pending.Equipment.FactName, _notes, _broken, false) is { } error)
-        { _dialogError = error; return Task.CompletedTask; }
+        { DialogError = error; return Task.CompletedTask; }
         if (!_pending.DifferentLocation) return ConfirmAsync(false);
         _askRelocation = true;
-        _dialogError = null;
+        DialogError = null;
         return Task.CompletedTask;
     }
 
@@ -498,11 +525,11 @@ public partial class LocationFact : IAsyncDisposable
             _registration is not { } registration) return;
         var command = new FactCommand(expected, _notes, _broken, move);
         if (LocationFactData.Validate(expected.Equipment.FactName, command.Notes, command.Broken, command.Move) is { } validation)
-        { _dialogError = validation; _askRelocation = false; return; }
+        { DialogError = validation; _askRelocation = false; return; }
 
         var scanner = _scanOperation;
         _busy = true;
-        _dialogError = null;
+        DialogError = null;
         try
         {
             await PersistAsync();
@@ -516,8 +543,15 @@ public partial class LocationFact : IAsyncDisposable
         catch (Exception e)
         {
             if (_disposed) return;
-            _dialogError = e.Message;
+            DialogError = e switch
+            {
+                LocationFactConflict or LocationFactRelocationFailure or UnauthorizedAccessException => e.Message,
+                _ => "Не удалось записать результат инвентаризации."
+            };
             _conflict = e is LocationFactConflict;
+            _dialogWriteFailed = !_conflict;
+            if (e is not (LocationFactConflict or UnauthorizedAccessException))
+                _dialogFailureDetails = e;
             if (!_dialogVisible) ShowDialog();
         }
         finally { _busy = false; }
@@ -538,7 +572,7 @@ public partial class LocationFact : IAsyncDisposable
         _confirmedCleanup = null;
         _automaticCleanupAttempted = false;
         _blocked = false;
-        _message = null;
+        PageMessage = null;
         ClosePending();
 
         var expected = receipt.Command.Expected;
@@ -552,7 +586,7 @@ public partial class LocationFact : IAsyncDisposable
         try { await ReadRowsAsync(); }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            _message = "Проверка записана, список не обновлён. Обновите список оборудования.";
+            PageMessage = "Проверка записана, список не обновлён. Обновите список оборудования.";
         }
     }
 
@@ -578,7 +612,7 @@ public partial class LocationFact : IAsyncDisposable
         }
         catch (Exception error) when (error is SqlException or TimeoutException or UnauthorizedAccessException or InvalidOperationException)
         {
-            if (Current()) _dialogError = "Не удалось подтвердить доступ к инвентаризации.";
+            if (Current()) DialogError = "Не удалось подтвердить доступ к инвентаризации.";
         }
     }
 
@@ -596,7 +630,7 @@ public partial class LocationFact : IAsyncDisposable
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _comparison = null;
-            _dialogError = "Не удалось перечитать данные для сверки.";
+            DialogError = "Не удалось перечитать данные для сверки.";
         }
         finally { _busy = false; }
     }
@@ -608,7 +642,7 @@ public partial class LocationFact : IAsyncDisposable
         _comparison = null;
         _conflict = false;
         _askRelocation = false;
-        _dialogError = null;
+        DialogError = null;
         await PersistEditAsync(_dialogVersion);
     }
 
@@ -655,7 +689,7 @@ public partial class LocationFact : IAsyncDisposable
             if (_blocked || _confirmedCleanup is not null || scope is null || registration is null)
             {
                 if (choice == ClayEditorCancelChoice.CloseWithoutSaving) _dialogVisible = false;
-                else _dialogError = "Сначала требуется восстановление черновика. Ввод сохранён.";
+                else DialogError = "Сначала требуется восстановление черновика. Ввод сохранён.";
                 return;
             }
 
@@ -663,7 +697,7 @@ public partial class LocationFact : IAsyncDisposable
             if (!Current()) return;
             if (!authorized || pending is null || pending.Site.Id != workplace.SiteId)
             {
-                _dialogError = "Не удалось подтвердить сотрудника или рабочее место. Ввод сохранён.";
+                DialogError = "Не удалось подтвердить сотрудника или рабочее место. Ввод сохранён.";
                 return;
             }
 
@@ -678,14 +712,14 @@ public partial class LocationFact : IAsyncDisposable
             if (!Current()) return;
             if (fresh.Site.Id != pending.Site.Id || fresh.Equipment.EquipmentId != pending.Equipment.EquipmentId)
             {
-                _dialogError = "Контекст подтверждения изменился. Ввод сохранён.";
+                DialogError = "Контекст подтверждения изменился. Ввод сохранён.";
                 return;
             }
             authorized = await HasCurrentActorAsync();
             if (!Current()) return;
             if (!authorized)
             {
-                _dialogError = "Сотрудник или право подтверждения изменились. Ввод сохранён.";
+                DialogError = "Сотрудник или право подтверждения изменились. Ввод сохранён.";
                 return;
             }
             var replacement = new FactDraft(fresh, scanner ? "" : fresh.Notes, !scanner && fresh.Broken, scanner);
@@ -698,14 +732,14 @@ public partial class LocationFact : IAsyncDisposable
             _comparison = null;
             _conflict = _restoreRaw = _restoreIncomplete = false;
             _askRelocation = scanner && fresh.DifferentLocation;
-            _dialogError = null;
+            DialogError = null;
             await CheckWriteAccessAsync(fresh);
             ShowDialog();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is JSException or InvalidOperationException or SqlException or TimeoutException or UnauthorizedAccessException)
         {
-            if (Current()) _dialogError = "Не удалось завершить отмену. Ввод сохранён.";
+            if (Current()) DialogError = "Не удалось завершить отмену. Ввод сохранён.";
         }
         finally { _busy = false; }
     }
@@ -716,7 +750,7 @@ public partial class LocationFact : IAsyncDisposable
         if (_blocked || _confirmedCleanup is not null) return false;
         var replaced = await registration.ReplaceEditorScopeAsync(DraftScope, revision, snapshot, token);
         if (!current()) return false;
-        if (!replaced) _dialogError = "Ввод изменился. Повторите отмену.";
+        if (!replaced) DialogError = "Ввод изменился. Повторите отмену.";
         return replaced;
     }
 
@@ -737,7 +771,7 @@ public partial class LocationFact : IAsyncDisposable
         _serverWriteChecked = false;
         _conflict = false;
         _askRelocation = false;
-        _dialogError = null;
+        DialogError = null;
         _focusNotes = false;
         ResetSearch();
     }
@@ -746,7 +780,7 @@ public partial class LocationFact : IAsyncDisposable
     private void BlockDraft(string message)
     {
         _blocked = true;
-        _message = _dialogError = message;
+        PageMessage = DialogError = message;
         UpdateSearchOptions();
     }
 
@@ -765,7 +799,7 @@ public partial class LocationFact : IAsyncDisposable
 
     private async Task OpenAsync(string url)
     {
-        if (!await Windows.OpenAsync(url, "location-fact:" + url, Token)) _message = "Браузер заблокировал открытие карточки.";
+        if (!await Windows.OpenAsync(url, "location-fact:" + url, Token)) PageMessage = "Браузер заблокировал открытие карточки.";
     }
 
     private async Task BeforeInternalNavigationAsync(LocationChangingContext context)
@@ -790,7 +824,7 @@ public partial class LocationFact : IAsyncDisposable
             if (!Current() || editor.Revision != workplace.Revision)
             {
                 context.PreventNavigation();
-                if (Current()) _message = "Ввод изменился. Повторите переход после проверки.";
+                if (Current()) PageMessage = "Ввод изменился. Повторите переход после проверки.";
                 return;
             }
             if ((_pending is not null || editor.HasRaw || workplace.HasRaw || _restoreIncomplete ||
@@ -802,7 +836,7 @@ public partial class LocationFact : IAsyncDisposable
             if (!Current() || !await registration.CloseRamIfRevisionAsync(workplace.Revision, token))
             {
                 context.PreventNavigation();
-                if (Current()) _message = "Ввод изменился. Повторите переход после проверки.";
+                if (Current()) PageMessage = "Ввод изменился. Повторите переход после проверки.";
                 return;
             }
             if (ReferenceEquals(_registration, registration))
@@ -818,7 +852,7 @@ public partial class LocationFact : IAsyncDisposable
         catch (Exception error) when (error is JSException or InvalidOperationException)
         {
             context.PreventNavigation();
-            if (Current()) _message = "Не удалось удалить временные данные. Повторите переход.";
+            if (Current()) PageMessage = "Не удалось удалить временные данные. Повторите переход.";
         }
         finally
         {

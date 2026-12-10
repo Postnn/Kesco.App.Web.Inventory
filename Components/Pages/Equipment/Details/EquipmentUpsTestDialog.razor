@@ -1,4 +1,5 @@
 @using Clayzor.Lib.Entities.Inventory
+@using Clayzor.Lib.Web.Controls.Components
 @using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Grid
 @using Kesco.App.Web.Inventory.Components.Layout
@@ -21,6 +22,10 @@
         @if (!string.IsNullOrWhiteSpace(_error))
         {
             <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        @if (_dateWarning is not null)
+        {
+            <MudAlert Severity="Severity.Warning">@_dateWarning</MudAlert>
         }
         <div class="equipment-ins-row">
             <ClayDateTime @bind-Date="Date" @bind-Time="Time" Options="_dateTimeOptions"
@@ -52,6 +57,10 @@
                         <ClayFieldChange Changed="@(item.IsRecognized && IsServerSelectionChanged(item))">
                             <ClayCheckbox State="item.IsChecked" ReadOnly="@(!item.IsRecognized)" OnToggle="() => ToggleServer(item)" Label="Получил уведомление" />
                         </ClayFieldChange>
+                        @if (UncheckedServerStatus(item) is { } status)
+                        {
+                            <span role="status">@status</span>
+                        }
                     </RowActions>
                 </ClayGrid>
             </div>
@@ -66,14 +75,17 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelAsync" Disabled="@_cancelPending" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(RawNotReady || _cancelPending)" />
+        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelAsync" Disabled="@(_cancelPending || _reviewingUncheckedServers)" />
+        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(RawNotReady || _cancelPending || _reviewingUncheckedServers)" />
     </DialogActions>
 </MudDialog>
 
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
+    private string? _dateWarning;
+    private bool _reviewingUncheckedServers;
+    private string[] _reviewedServerNames = [];
     private readonly ClayDateTimeOptions _dateTimeOptions = new() { Label = "Дата и время", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "ups-test.date", TimeDraftKey = "ups-test.time" };
     private readonly ClayNumberOptions _batteryOptions = new() { Label = "Время батарей", LabelPlacement = ClayLabelPlacement.Left, Required = true, Min = 0, DraftKey = "ups-test.battery" };
     private readonly ClayGridOptions _serverGridOptions = new()
@@ -167,8 +179,21 @@
         return original.Any(item => item.EquipmentId == row.EquipmentId && item.IsChecked) != row.IsChecked;
     }
 
-    private void ToggleServer(UpsTestServerSelectionItem item) =>
+    private void ToggleServer(UpsTestServerSelectionItem item)
+    {
+        if (!item.IsRecognized || _reviewingUncheckedServers)
+            return;
         UpsTestServerSelection.Toggle(_selectedServers, item);
+        _reviewedServerNames = [];
+    }
+
+    private string? UncheckedServerStatus(UpsTestServerSelectionItem item)
+    {
+        if (!item.IsRecognized || item.IsChecked || !_reviewedServerNames.Contains(item.Name))
+            return null;
+        var server = AvailableServers.FirstOrDefault(candidate => candidate.ServerEquipmentId == item.EquipmentId);
+        return server is null ? null : server.TurnOffConfigured > 0 ? "не работает" : "не настроено";
+    }
 
     /// <summary>Контекст безопасной отмены текущего теста.</summary>
     [Parameter] public EquipmentUpsTestCancellation? ScopedCancellation { get; set; }
@@ -310,6 +335,10 @@
 
     private async Task Apply()
     {
+        if (_cancelPending || _reviewingUncheckedServers || OwnerCurrent?.Invoke() == false)
+            return;
+        _dateWarning = null;
+        _error = null;
         try
         {
             if (RawNotReady || CanAcceptDraft is not null && !await CanAcceptDraft())
@@ -324,18 +353,46 @@
             _error = "Не удалось проверить черновик теста UPS.";
             return;
         }
-        if (Date is null || Time is null)
+        if (Date is null)
         {
-            _error = "Укажите дату и время тестирования.";
+            _dateWarning = "Не указана дата тестирования";
             return;
         }
-        Value.Servers = UpsTestServerSelection.Format(_selectedServers);
+        if (Time is null)
+        {
+            _dateWarning = "Не указано время тестирования";
+            return;
+        }
         var issues = UpsTestServerSelection.PatchIssues(Value.Issues, ServerRows);
         if (issues.Length > _issuesOptions.MaxLength)
         {
             _error = $"Не удалось дописать в поле с \"Ошибками\" список серверов, не получивших уведомление: {string.Join(", ", UncheckedServerNames)}";
             return;
         }
+        var names = UncheckedServerNames.ToArray();
+        if (names.Length > 0 && !_reviewedServerNames.SequenceEqual(names))
+        {
+            _reviewingUncheckedServers = true;
+            try
+            {
+                var parameters = new DialogParameters<ConfirmDialog>
+                {
+                    { item => item.Title, "Предупреждение" },
+                    { item => item.Message, $"В списке серверов, получивших уведомление, выбраны не все сервера. Отсутствуют следующие: {string.Join(", ", names)}." },
+                    { item => item.ConfirmText, "Ознакомился" },
+                    { item => item.CancelText, "Вернуться" },
+                };
+                var warning = await CancellationDialogs.ShowExAsync<ConfirmDialog>("Предупреждение", parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
+                if (await warning.Result is { Canceled: false } && OwnerCurrent?.Invoke() != false &&
+                    names.SequenceEqual(UncheckedServerNames))
+                    _reviewedServerNames = names;
+            }
+            finally { _reviewingUncheckedServers = false; }
+            return;
+        }
+        if (names.Length == 0)
+            _reviewedServerNames = [];
+        Value.Servers = UpsTestServerSelection.Format(_selectedServers);
         Value.Issues = issues;
         Value.TestedAt = Date.Value.Date.Add(Time.Value);
         Dialog.Close(DialogResult.Ok(Value));

@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
 
@@ -174,9 +176,35 @@ public partial class PhoneTemplateForm : IDisposable, IAsyncDisposable
                     await CloseAtEditorRevisionAsync(snapshot.Revision);
                 return;
             }
-            if (!string.IsNullOrWhiteSpace(baseline.PhoneTemplate) && string.IsNullOrWhiteSpace(submitted) &&
-                !await ConfirmAsync("Очистка шаблона", "Вы уверены, что хотите очистить шаблон телефона для данной модели?"))
-                return;
+            if (!string.IsNullOrWhiteSpace(baseline.PhoneTemplate) && string.IsNullOrWhiteSpace(submitted))
+            {
+                var dialog = await DialogService.ShowExAsync<ConfirmDialog>("Сообщение",
+                    new DialogParameters<ConfirmDialog>
+                    {
+                        { component => component.Title, "Сообщение" },
+                        { component => component.Message, "Вы уверены, что хотите очистить шаблон телефона для данной модели?" },
+                        { component => component.ConfirmText, "Да" },
+                        { component => component.CancelText, "Нет" },
+                        { component => component.DistinguishRejection, true },
+                    }, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseOnEscapeKey = true, CloseButton = true });
+                var result = await dialog.Result;
+                var decision = result is { Canceled: false, Data: bool answer } ? answer : (bool?)null;
+                if (!IsCurrentSave(model, version) || decision is null)
+                    return;
+                var current = await ReadCurrentTemplateAsync(_pageCts.Token);
+                if (!IsCurrentSave(model, version))
+                    return;
+                if (current != snapshot || model.PhoneTemplate != submitted)
+                {
+                    _inputNotice = "Ввод шаблона изменился во время подтверждения. Изменения сохранены в редакторе.";
+                    return;
+                }
+                if (decision == false)
+                {
+                    await RestoreDeclinedClearAsync(model, version, snapshot);
+                    return;
+                }
+            }
             if (!IsCurrentSave(model, version) || model.PhoneTemplate != submitted) return;
 
             var principal = await ReadPrincipalAsync();
@@ -219,20 +247,6 @@ public partial class PhoneTemplateForm : IDisposable, IAsyncDisposable
     private Task LoadFileAsync(InputFileChangeEventArgs args) => ImportTemplateFileAsync(args);
 
     private async Task BrowseFileAsync() => await JS.InvokeVoidAsync("clayModelEquipmentForm.browseFile", "phoneTemplateFile");
-
-    private async Task<bool> ConfirmAsync(string title, string message)
-    {
-        var parameters = new DialogParameters<ConfirmDialog>
-        {
-            { dialog => dialog.Title, title },
-            { dialog => dialog.Message, message },
-            { dialog => dialog.ConfirmText, "Да" },
-            { dialog => dialog.CancelText, "Нет" },
-        };
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>(title, parameters);
-        var result = await dialog.Result;
-        return result is not null && !result.Canceled;
-    }
 
     /// <summary>Сохраняет существующий синхронный вход освобождения редактора.</summary>
     public void Dispose() => _ = DisposeAsync();

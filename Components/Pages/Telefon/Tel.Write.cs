@@ -6,7 +6,9 @@ using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Services;
 using Kesco.App.Web.Inventory.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
+using MudBlazor;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Telefon;
 
@@ -155,7 +157,7 @@ public partial class Tel
     private static Guid SqlAttemptId(TelWriteProgress? progress) => Guid.TryParse(progress?.AttemptId, out var id) && id != Guid.Empty
         ? id : throw new InvalidOperationException("Идентификатор SQL-попытки телефонного номера не подтверждён.");
 
-    private TelSqlBoundary SqlBoundary(PhoneSaveRequest request, int version, Action onDispatch,
+    private TelSqlBoundary SqlBoundary(PhoneSaveRequest request, int version, Action onCommitStarting,
         Func<IReadOnlyList<PhoneSyncOperation>> postSqlPlan) => new(
         async () =>
         {
@@ -172,11 +174,12 @@ public partial class Tel
         {
             if (!IsTelWriteCurrent(version))
                 throw new OperationCanceledException();
-            onDispatch();
+            onCommitStarting();
         });
 
     private async Task<bool> RunJournaledAtsAsync(Employee actor, bool beforeSql, int version)
     {
+        var completed = new List<string>();
         while (_telProgress is { Pending.Count: > 0 } progress)
         {
             if (!IsTelWriteCurrent(version) || !progress.LocalProgress)
@@ -214,6 +217,7 @@ public partial class Tel
                     NextPreStep = beforeSql ? ordinal + 1 : progress.NextPreStep,
                     NextPostStep = beforeSql ? progress.NextPostStep : ordinal + 1,
                 });
+                if (!beforeSql) completed.Add(AtsSuccessMessage(operation));
                 continue;
             }
 
@@ -230,21 +234,45 @@ public partial class Tel
             }
             _validationMessage = beforeSql ? "Подготовка АТС не завершена. SQL не отправлен."
                 : "SQL подтверждён. Не все команды АТС завершились.";
+            _validationMessage += $" {AtsTarget(operation)}.";
             if (result.Phase == PhoneSyncPhase.Rejected)
                 _validationMessage += " Авторизация или цель АТС не подтверждены.";
+            if (!string.IsNullOrWhiteSpace(result.Error))
+                _validationMessage += $" {result.Error}";
+            if (completed.Count > 0)
+                _validationMessage += $" Выполнено ранее в этой попытке: {string.Join(" ", completed)}";
             UpdateTelJournalNotice();
             return false;
         }
+        if (completed.Count > 0)
+            Services.GetService<ISnackbar>()?.Add("Операция завершена. " + string.Join(" ", completed), Severity.Success);
         return true;
     }
 
-    private async Task HandleSqlRejectionAsync(bool dispatched)
+    private static string AtsTarget(PhoneSyncOperation operation) => operation.Kind switch
+    {
+        PhoneSyncKind.Meridian => $"Meridian, порт АТС {operation.Key}",
+        PhoneSyncKind.Ccm => $"CCM, оборудование с кодом {operation.Key}",
+        PhoneSyncKind.Xorcom => $"Xorcom, станция {operation.Key}",
+        _ => "АТС",
+    };
+
+    private static string AtsSuccessMessage(PhoneSyncOperation operation) => operation.Kind switch
+    {
+        PhoneSyncKind.Meridian => "Порт АТС настроен.",
+        PhoneSyncKind.Ccm => $"Оборудование с кодом {operation.Key} - настроено.",
+        PhoneSyncKind.Xorcom when operation.Deleting => "Удаление номера синхронизировано с Xorcom.",
+        PhoneSyncKind.Xorcom => "Телефонный номер синхронизирован.",
+        _ => "Команда АТС выполнена.",
+    };
+
+    private async Task HandleSqlRejectionAsync(bool commitStarted)
     {
         if (_telProgress is not { } progress || _telJournal is not { } registration)
             return;
-        if (dispatched || progress.PreEffect)
+        if (commitStarted || progress.PreEffect)
         {
-            await MarkTelManualAsync(progress with { SqlConfirmed = false, SqlRejected = !dispatched });
+            await MarkTelManualAsync(progress with { SqlConfirmed = false, SqlRejected = !commitStarted });
             return;
         }
         _telProgress = null;

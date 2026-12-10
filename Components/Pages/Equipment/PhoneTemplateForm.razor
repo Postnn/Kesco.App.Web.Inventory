@@ -36,7 +36,12 @@
 
     @if (!string.IsNullOrWhiteSpace(_errorMessage))
     {
-        <MudAlert Severity="Severity.Error" Class="mb-3">@_errorMessage</MudAlert>
+        <MudAlert Severity="Severity.Error" Class="mb-3">
+            @foreach (var line in _errorMessage.Replace("\r\n", "\n").Split('\n'))
+            {
+                <div>@line</div>
+            }
+        </MudAlert>
     }
     @if (_notFound)
     {
@@ -67,7 +72,7 @@
         </MudStack>
         @if (_templateToolsNotice is not null)
         {
-            <MudAlert Severity="Severity.Info">@_templateToolsNotice</MudAlert>
+            <MudAlert Severity="Severity.Error">@_templateToolsNotice</MudAlert>
         }
     }
     <div class="@_journalRoot" data-draft-scope="@TemplateInputScope" @ref="_editorRoot">

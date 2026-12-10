@@ -102,6 +102,4 @@ public sealed class EquipmentFormReadResult
     /// <summary>Порты локальной сети, найденные по сетевому имени в поле «Подключено».</summary>
     public IReadOnlyList<EquipmentNetworkPortLink> NetworkPorts { get; set; } = [];
 
-    /// <summary>История сетевых имён.</summary>
-    public IReadOnlyList<EquipmentNetworkNameHistory> NetworkNameHistory { get; set; } = [];
 }

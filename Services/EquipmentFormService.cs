@@ -103,7 +103,6 @@ public partial class EquipmentFormService
         Add(SQLQueries.SELECT_ID_ConnectedWorkNet);
         if (request.IncludeNetworkName && !string.IsNullOrWhiteSpace(request.NetworkName))
             Add(SQLQueries.SELECT_NAME_vwЛокальнаяСеть);
-        if (request.IncludeNetworkName) Add(SQLQueries.SELECT_ОборудованиеСетевыеИмена);
 
         var parameters = new
         {
@@ -156,8 +155,6 @@ public partial class EquipmentFormService
             result.NetworkAttachmentCount = await reader.ReadFirstOrDefaultAsync<int>();
             if (request.IncludeNetworkName && !string.IsNullOrWhiteSpace(request.NetworkName))
                 result.NetworkPorts = (await reader.ReadAsync<EquipmentNetworkPortLink>()).ToList();
-            if (request.IncludeNetworkName)
-                result.NetworkNameHistory = (await reader.ReadAsync<EquipmentNetworkNameHistory>()).ToList();
             return result;
         });
     }
@@ -188,17 +185,17 @@ public partial class EquipmentFormService
             var principal = await GetWindowsPrincipalAsync();
             await RequireMainActorAsync(principal, employeeId, ct);
             await ValidateEquipmentForSaveAsync(equipment);
-            await _db.RunDbAsync(async connection =>
+            var phones = original is not null && current is not null
+                ? EquipmentPhoneSaveBuilder.BuildEnlisted(equipment, original, current) : null;
+            var parameters = phones?.Parameters ?? equipment.CreateUpdateParameters();
+            if (phones is null)
+                equipment.AddUpdateConcurrencyParameter(parameters);
+            var sql = phones?.Sql ?? SQLQueries.UPDATE_Оборудование + ";\nSELECT CASE WHEN @@ROWCOUNT = 1 THEN 0 ELSE -1 END;";
+            await _db.RunDbAsync(sql, parameters, async connection =>
             {
                 await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
                 AssertMainActor(await Employee.GetCurrentWithRolesAsync(connection, transaction, principal, ct), employeeId);
-                var phones = original is not null && current is not null
-                    ? EquipmentPhoneSaveBuilder.BuildEnlisted(equipment, original, current) : null;
-                var parameters = phones?.Parameters ?? equipment.CreateUpdateParameters();
-                if (phones is null)
-                    equipment.AddUpdateConcurrencyParameter(parameters);
-                var sql = phones?.Sql ?? SQLQueries.UPDATE_Оборудование + ";\nSELECT CASE WHEN @@ROWCOUNT = 1 THEN 0 ELSE -1 END;";
-                var status = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(sql, parameters, transaction,
+                var status = await connection.ExecuteScalarWithSqlContextAsync<int?>(new CommandDefinition(sql, parameters, transaction,
                     commandType: CommandType.Text, cancellationToken: ct));
                 if (status == -1)
                     throw MainVersionConflict();
@@ -638,7 +635,11 @@ public partial class EquipmentFormService
         {
             1 => (true, string.Empty),
             -1 => (false, "Договор связи не найден. Сохранённое лицо ПДн не удалено; проверьте выбор."),
-            _ => (false, "Лицо ПДн не соответствует договору, заказчику или активному техническому тарифу."),
+            -2 => (false, "В договоре связи не указан заказчик. Соответствие лица ПДн не проверено."),
+            -3 => (false, "Выбранное лицо ПДн не найдено или недоступно."),
+            -4 => (false, "Выбранное юридическое лицо не является заказчиком по договору."),
+            -5 => (false, "Юридическое лицо нельзя указать как лицо ПДн без активного технического тарифа этой SIM."),
+            _ => (false, "Выбранное лицо ПДн не соответствует договору. У сотрудника нет должности у заказчика."),
         };
     }
 
@@ -716,19 +717,19 @@ public partial class EquipmentFormService
         {
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             AssertNetworkActor(await Employee.GetCurrentWithRolesAsync(connection, transaction, principal, ct), employeeId);
-            var type = await connection.QuerySingleOrDefaultAsync<EquipmentType>(new CommandDefinition(
+            var type = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentType>(new CommandDefinition(
                 SQLQueries.SELECT_ОборудованиеТипДляДочернихЗаписей, new { EquipmentId = equipmentId },
                 transaction, cancellationToken: ct));
             if (type is not { HasComputerCharacteristics: > 0 })
                 throw new NetworkWriteRejectedException("Компьютер не найден или его тип изменился.");
 
-            Task<int> ReadCountAsync() => connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            Task<int> ReadCountAsync() => connection.ExecuteScalarWithSqlContextAsync<int>(new CommandDefinition(
                 SQLQueries.SELECT_ID_ConnectedWorkNet, new { EquipmentId = equipmentId }, transaction,
                 cancellationToken: ct));
             if (await ReadCountAsync() != expectedCount)
                 throw new NetworkWriteRejectedException("Состояние подключения изменилось. Обновите карточку.");
 
-            await connection.ExecuteAsync(new CommandDefinition(attach ? SQLQueries.INSERT_Net : SQLQueries.UPDATE_Net,
+            await connection.ExecuteWithSqlContextAsync(new CommandDefinition(attach ? SQLQueries.INSERT_Net : SQLQueries.UPDATE_Net,
                 new { КодОборудования = equipmentId }, transaction, cancellationToken: ct));
             var actualCount = await ReadCountAsync();
             if (attach ? actualCount <= 0 : actualCount != 0)
@@ -887,9 +888,10 @@ public partial class EquipmentFormService
         await Employee.HasRoleAsync(_db, await GetWindowsPrincipalAsync(), (Роли)roleId, personId);
 
     /// <summary>Загружает историю сетевых имён от новых записей к старым.</summary>
-    public virtual async Task<IReadOnlyList<EquipmentNetworkNameHistory>> GetNetworkNameHistoryAsync(int equipmentId) =>
+    public virtual async Task<IReadOnlyList<EquipmentNetworkNameHistory>> GetNetworkNameHistoryAsync(
+        int equipmentId, CancellationToken cancellationToken = default) =>
         (await _db.QueryRequiredAsync<EquipmentNetworkNameHistory>(
-            SQLQueries.SELECT_ОборудованиеСетевыеИмена, new { EquipmentId = equipmentId })).ToList();
+            SQLQueries.SELECT_ОборудованиеСетевыеИмена, new { EquipmentId = equipmentId }, cancellationToken)).ToList();
 
     /// <summary>Загружает историю дневных конфигураций компьютера.</summary>
     public virtual async Task<IReadOnlyList<EquipmentComputerSnapshot>> GetComputerHistoryAsync(int equipmentId)

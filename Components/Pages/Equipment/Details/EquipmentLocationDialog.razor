@@ -12,7 +12,7 @@
 @inject IConfiguration Configuration
 @inject IJSRuntime JS
 
-<MudDialog>
+<MudDialog Class="equipment-viewport-dialog">
     <TitleContent>@(IsEdit ? "Изменение расположения" : "Новое расположение")</TitleContent>
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.EquipmentLocation" />
@@ -216,15 +216,21 @@
         }
         else
         {
-            if (LocationId is null || FromDate is null || FromTime is null)
-                return "Укажите расположение, дату и время начала.";
-            if (ResponsibleRequired && EmployeeId is null)
-                return "Для расположения «На руках» укажите ответственного сотрудника.";
+            if (FromDate is null)
+                return "Не указана дата перемещения оборудования!";
+            if (FromTime is null)
+                return "Не указано время выдачи оборудования!";
+            if (LocationId is null or <= 0)
+                return "Не указано расположение!";
             if (from > now)
                 return "Дата и время начала не могут быть в будущем.";
         }
-        if (ReturnDate is not null && (ReturnDate.Value.Date < from.Date || ReturnDate.Value.Date > now.Date.AddMonths(3)))
-            return "Срок возврата должен быть не раньше даты начала и не позднее трёх месяцев.";
+        if (ReturnDate?.Date < from.Date)
+            return "Срок возврата оборудования не может быть меньше времени его расположения!";
+        if (ReturnDate?.Date > now.Date.AddMonths(3))
+            return "Невозможно временно расположить оборудования больше чем на 3 месяца!";
+        if (!IsEdit && ResponsibleRequired && EmployeeId is null or <= 0)
+            return "Не указан новый ответственный за оборудование.";
         return null;
     }
 }

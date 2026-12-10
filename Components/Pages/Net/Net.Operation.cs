@@ -83,6 +83,7 @@ public partial class Net
         }
 
         context.InUse = true;
+        var dispatchEntered = false;
         try
         {
             await CheckDraftStorageAsync(context);
@@ -97,13 +98,16 @@ public partial class Net
 
             try
             {
+                dispatchEntered = true;
                 await dispatch();
             }
             catch (Exception error) when (error is LocalNetworkPortRejectedException ||
                 kind == PoeOperationKind && error is UnauthorizedAccessException)
             {
                 if (IsCurrentSave(model, version))
-                    _validationMessage = error.Message;
+                    _validationMessage = kind == PoeOperationKind
+                        ? $"Ошибка при перезапуске PoE. {error.Message}"
+                        : error.Message;
                 ShowOperationNotice(context);
                 return false;
             }
@@ -114,6 +118,10 @@ public partial class Net
         }
         catch (Exception ex) when (IsOperationStateError(ex))
         {
+            if (dispatchEntered && IsCurrentSave(model, version))
+                _validationMessage = kind == PoeOperationKind
+                    ? "Ошибка при перезапуске PoE. Исход команды не подтверждён."
+                    : "Не удалось подтвердить результат сохранения порта. Перечитайте запись перед повторной попыткой.";
             context.Scanned = false;
             ShowOperationNotice(context);
             return false;

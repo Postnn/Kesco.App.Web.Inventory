@@ -62,7 +62,12 @@
             }
             if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
-                <MudAlert Severity="Severity.Error" Class="mb-3">@_validationMessage</MudAlert>
+                <MudAlert Severity="@(_creationResult is null ? Severity.Error : _retainedCreationInput ? Severity.Info : Severity.Warning)" Class="mb-3">
+                    @foreach (var line in _validationMessage.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
 
             @if (_creationRawPending && !_restoreCreationRaw && !PreservesCreationOutcome)
@@ -137,17 +142,20 @@
                             <div class="equipment-ins-mac">
                                 <ClayFieldChange Changed="@(baseline is not null && baseline.Model.MacAddress != _model.MacAddress)" RawBaseline="@(_canEdit && baseline is not null ? baseline.Model.MacAddress ?? string.Empty : null)">
                                     <ClayTextBox Value="@_model.MacAddress" ValueChanged="@(value => OnMacChanged(value, 1))" Options="_macOptions" />
+                                    @MacNotice(_model.MacAddress)
                                 </ClayFieldChange>
                                 @if (MacCount > 1)
                                 {
                                     <ClayFieldChange Changed="@(baseline is not null && baseline.Model.MacAddress2 != _model.MacAddress2)" RawBaseline="@(_canEdit && baseline is not null ? baseline.Model.MacAddress2 ?? string.Empty : null)">
                                         <ClayTextBox Value="@_model.MacAddress2" ValueChanged="@(value => OnMacChanged(value, 2))" Options="_macSecondOptions" />
+                                        @MacNotice(_model.MacAddress2)
                                     </ClayFieldChange>
                                 }
                                 @if (MacCount > 2)
                                 {
                                     <ClayFieldChange Changed="@(baseline is not null && baseline.Model.MacAddressIlo != _model.MacAddressIlo)" RawBaseline="@(_canEdit && baseline is not null ? baseline.Model.MacAddressIlo ?? string.Empty : null)">
                                         <ClayTextBox Value="@_model.MacAddressIlo" ValueChanged="@(value => OnMacChanged(value, 3))" Options="_macIloOptions" />
+                                        @MacNotice(_model.MacAddressIlo)
                                     </ClayFieldChange>
                                 }
                             </div>
@@ -287,3 +295,12 @@
         }
     </ChildContent>
 </ClayEntityForm>
+
+@code {
+    private RenderFragment MacNotice(string? value) => @<text>
+        @if (IsMalformedMac(value))
+        {
+            <MudText Color="Color.Error" Typo="Typo.caption" role="alert">Указанный MAC адрес имеет неверный формат</MudText>
+        }
+    </text>;
+}

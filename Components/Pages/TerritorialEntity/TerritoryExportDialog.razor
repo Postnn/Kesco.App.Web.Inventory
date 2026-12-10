@@ -1,0 +1,22 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
+@using Kesco.App.Web.Inventory.Components.Layout
+
+<MudDialog>
+    <TitleContent>Выполнить экспорт в 1С</TitleContent>
+    <DialogContent>
+        <iframe src="@Url" title="Экспорт территории в 1С" width="100%" height="220"></iframe>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">Закрыть</MudButton>
+        <ClayFormActions Form="InventoryFormHelp.Territory" />
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+
+    /// <summary>Проверенный адрес legacy-страницы экспорта для текущей территории.</summary>
+    [Parameter, EditorRequired] public string Url { get; set; } = string.Empty;
+
+    private void Close() => Dialog.Close();
+}

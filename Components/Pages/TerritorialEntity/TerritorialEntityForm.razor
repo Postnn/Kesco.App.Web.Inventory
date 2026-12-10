@@ -13,12 +13,12 @@
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
         <ClayToolbar>
-            <ClayToolbarButton Options="OkButton" Disabled="@(Busy || Loading || Draft is null || (Dirty && (!CanCommit || _treeWritePending)))" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="ApplyButton" Disabled="@(!Editable || !CanCommit || !Dirty || _treeWritePending)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="_exportButton" Disabled="@(Busy || Loading || Clean?.Record.Id is not int exportId || exportId <= 0 || ExportUrl(exportId) is null)" OnClick="OpenExportAsync" />
+            <ClayToolbarButton Options="OkButton" Disabled="@(Busy || Loading || Draft is null || Dirty && !CanCommit)" OnClick="@(() => SaveAsync(true))" />
+            <ClayToolbarButton Options="ApplyButton" Disabled="@(!Editable || !CanCommit || !Dirty)" OnClick="@(() => SaveAsync(false))" />
+            <ClayToolbarButton Options="_exportButton" Disabled="@(_exportDialogOpen || Busy || Loading || Clean?.Record.Id is not int exportId || exportId <= 0 || ExportUrl(exportId) is null)" OnClick="OpenExportAsync" />
             @if (CanDeleteTerritory)
             {
-                <ClayToolbarButton Options="DeleteButton" Disabled="@(Dirty || !CanCommit || _treeWritePending)" OnClick="DeleteTerritoryAsync" />
+                <ClayToolbarButton Options="DeleteButton" Disabled="@(Dirty || !CanCommit)" OnClick="DeleteTerritoryAsync" />
             }
             <ClayToolbarButton Options="ReloadButton" Disabled="@(!CanRefresh)" OnClick="RefreshAsync" />
             <ClayToolbarButton Options="CancelButton" Disabled="@Busy" OnClick="CancelAsync" />
@@ -27,18 +27,25 @@
     <ChildContent>
         @if (Message is not null)
         {
-            <MudAlert Severity="Severity.Warning" Class="mb-2">@Message</MudAlert>
-        }
-        @if (_treeWritePending)
-        {
-            <MudAlert Severity="Severity.Warning" Class="mb-2">Есть незавершённая серверная операция с деревом территорий. Повтор записи заблокирован.</MudAlert>
+            <MudAlert Severity="@(Message == _errorMessage ? Severity.Error : Severity.Warning)" Class="mb-2">
+                <div>@Message</div>
+                @if (HasPendingParentRefresh)
+                {
+                    <MudButton Disabled="@Busy" OnClick="RetryParentRefreshAsync">Повторить обновление списка</MudButton>
+                }
+            </MudAlert>
         }
         @if (Validation.Count > 0)
         {
             <MudAlert Severity="Severity.Error" Class="mb-2">
-                Запись не сохранена.
+                <strong>Неверно заполнены поля</strong>
                 <ul>@foreach (var error in Validation) { <li>@error</li> }</ul>
+                <div>Запись не может быть сохранена.</div>
             </MudAlert>
+        }
+        @if (Clean?.Record.Id is int savedId && savedId > 0 && ExportUrl(savedId) is null)
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-2">Экспорт в 1С недоступен. Не настроен адрес экспорта.</MudAlert>
         }
         @if (Draft is { } draft)
         {

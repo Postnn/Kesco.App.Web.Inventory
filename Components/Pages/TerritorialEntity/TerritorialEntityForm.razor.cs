@@ -4,12 +4,15 @@ using System.Text.Json;
 using Clayzor.Lib.Entities;
 using Clayzor.Lib.Entities.Inventory;
 using Clayzor.Lib.Entities.TerritorialEntity;
+using Clayzor.Lib.Web.Controls.Components;
 using Clayzor.Lib.Web.Controls.Components.Form;
 using Clayzor.Lib.Web.Controls.Components.Grid;
 using Clayzor.Lib.Web.Controls.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.TerritorialEntity;
 
@@ -39,7 +42,7 @@ public partial class TerritorialEntityForm
     private TerritorialEntityOption[] _types = [];
     private int _id;
     private bool _recordAvailable;
-    private bool _treeWritePending;
+    private string? _errorMessage;
     private readonly ClayToolbarButtonOptions _exportButton = new() { Text = "Экспорт в 1С", Icon = Icons.Material.Filled.FileDownload };
     private readonly ClayGridOptions _phoneGridOptions = new()
     {
@@ -136,11 +139,11 @@ public partial class TerritorialEntityForm
     {
         _id = 0;
         _recordAvailable = false;
-        _treeWritePending = false;
+        _errorMessage = null;
         var queryParent = QueryParent;
         if (!TerritorialEntityRoutes.TryTerritoryId(QueryId, out var id))
         {
-            Message = QueryId is null ? "Код территории не передан." : "Некорректный код территории.";
+            Message = QueryId is null ? "Не передан код территории" : "Некорректный код территории.";
             return null;
         }
         routeToken.ThrowIfCancellationRequested();
@@ -151,7 +154,7 @@ public partial class TerritorialEntityForm
         routeToken.ThrowIfCancellationRequested();
         if (record is null)
         {
-            Message ??= "Территория не найдена или недоступна.";
+            if (id > 0) Message = _errorMessage = $"Территория с кодом {id} не найдена в БД или недоступна";
             return null;
         }
         var types = await TerritorialEntityData.ReadTerritoryTypesAsync(Db, routeToken);
@@ -195,76 +198,138 @@ public partial class TerritorialEntityForm
     }
 
     private Task ChangeAsync(int generation, Func<TerritorialEntityRecord, TerritorialEntityRecord> update) =>
-        generation == EditorGeneration && Draft is { } current
-            ? UpdateDraftAsync(current with { Record = update(current.Record) })
-            : Task.CompletedTask;
+        Draft is { } current ? ChangeDraftAsync(generation, current with { Record = update(current.Record) }) : Task.CompletedTask;
 
     private Task ChangeTypeAsync(int generation, int? value) =>
         ChangeAsync(generation, record => record with { Type = (ТипыТерриитории)(value ?? 0) });
 
     private Task ChangeClassificationAsync(int generation, string? value) =>
-        generation == EditorGeneration && Draft is { } current
-            ? UpdateDraftAsync(current with { Classification = value })
-            : Task.CompletedTask;
+        Draft is { } current ? ChangeDraftAsync(generation, current with { Classification = value }) : Task.CompletedTask;
+
+    private Task ChangeDraftAsync(int generation, FormState draft)
+    {
+        if (generation != EditorGeneration || DraftInputSuppressed || !Editable || draft == Draft)
+            return Task.CompletedTask;
+        if (Validation.Count > 0) Validation = ValidateDraft(draft, out _);
+        return UpdateDraftAsync(draft);
+    }
+
+    private static IReadOnlyList<string> ValidateDraft(FormState draft, out TerritorialEntityRecord record)
+    {
+        var parsed = TerritorialEntityRules.TryParseCountryClassification(draft.Classification, out var classification);
+        record = draft.Record with { CountryClassification = classification };
+        var errors = TerritorialEntityRules.Validate(record).ToList();
+        if (!parsed) errors.Add("Код ОКСМ должен быть положительным целым числом.");
+        return errors;
+    }
 
     private async Task SaveAsync(bool close)
     {
         if (Busy || Draft is not { } draft || Clean is not { } original || CurrentUser is not { } actor) return;
-        if (!Dirty)
+        if (!Dirty && !close) return;
+        if (!Editable)
         {
-            if (close) await CloseAsync();
+            if (!Dirty && close) await CloseAsync();
             return;
         }
-        if (!Editable || !CanCommit) return;
-        var parsed = TerritorialEntityRules.TryParseCountryClassification(draft.Classification, out var classification);
-        var record = draft.Record with { CountryClassification = classification };
-        var errors = TerritorialEntityRules.Validate(record).ToList();
-        if (!parsed) errors.Add("Код ОКСМ должен быть положительным целым числом.");
-        Validation = errors;
-        if (errors.Count != 0) return;
+        if (Dirty && !CanCommit) return;
+        Validation = ValidateDraft(draft, out var record);
+        if (Validation.Count != 0) return;
+        if (!Dirty) { await CloseAsync(); return; }
         var creating = _id == 0;
         TerritorialEntityRecord? saved = null;
-        if (!await ExecuteWriteAsync(creating ? "territory.create" : "territory.update", async principal =>
+        if (!await ExecuteTerritoryWriteAsync(creating ? "territory.create" : "territory.update", async principal =>
             saved = creating
                 ? await TerritorialEntityData.CreateTerritoryAsync(Db, principal, actor.Id, record, Lifetime)
-                : await TerritorialEntityData.UpdateTerritoryAsync(Db, principal, actor.Id, original.Record, record, Lifetime),
-            creating ? () => saved!.Id : null))
+                : await TerritorialEntityData.UpdateTerritoryAsync(Db, principal, actor.Id, original.Record, record, Lifetime)))
             return;
         AcceptCommitted(draft, ToFormState(saved!));
-        await AfterDraftCleanupAsync(() => CompleteWriteAsync(creating && !close ? saved!.Id : null, close, preserveLaterInput: true));
+        if (creating)
+        {
+            _id = saved!.Id;
+            ApplyTypes(_types);
+        }
+        await AfterDraftCleanupAsync(() => CompleteWriteAsync(creating && !close ? saved!.Id : null, close, "Запись сохранена"));
     }
 
     private async Task DeleteTerritoryAsync()
     {
         if (!CanDeleteTerritory || !CanCommit || Dirty || Clean is not { } original ||
             CurrentUser is not { } actor) return;
-        if (!await ConfirmAsync("Удаление территории", $"Удалить территорию «{original.Record.Name}»?") ||
+        var generation = EditorGeneration;
+        if (!await ConfirmTerritoryDeleteAsync() ||
+            generation != EditorGeneration || CurrentUser?.Id != actor.Id ||
             !CanDeleteTerritory || !CanCommit || Dirty || !ReferenceEquals(Clean, original))
             return;
 
-        if (!await ExecuteWriteAsync("territory.delete", async principal =>
-            await TerritorialEntityData.DeleteTerritoryAsync(Db, principal, actor.Id, original.Record, Lifetime),
-            () => original.Record.Id))
+        Validation = [];
+        if (!await ExecuteTerritoryWriteAsync("territory.delete", principal =>
+            TerritorialEntityData.DeleteTerritoryAsync(Db, principal, actor.Id, original.Record, Lifetime)))
             return;
         _recordAvailable = false;
-        await AfterDraftCleanupAsync(() => CompleteWriteAsync(null, close: true, preserveLaterInput: true));
+        await AfterDraftCleanupAsync(() => CompleteWriteAsync(null, close: true, "Запись удалена"));
+    }
+
+    private async Task<bool> ConfirmTerritoryDeleteAsync()
+    {
+        const string title = "Сообщение";
+        var parameters = new DialogParameters<ConfirmDialog>
+        {
+            { dialog => dialog.Title, title },
+            { dialog => dialog.Message, "Вы уверены, что хотите удалить информацию о территории?" },
+            { dialog => dialog.ConfirmText, "Да" },
+            { dialog => dialog.CancelText, "Нет" },
+        };
+        var dialog = await Dialogs.ShowExAsync<ConfirmDialog>(title, parameters,
+            new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, BackdropClick = false, CloseOnEscapeKey = true });
+        return await dialog.Result is { Canceled: false };
+    }
+
+    private async Task<bool> ExecuteTerritoryWriteAsync(string operation, Func<string?, Task> write)
+    {
+        var generation = EditorGeneration;
+        _errorMessage = null;
+        var failed = false;
+        var result = await ExecuteWriteAsync(operation, async principal =>
+        {
+            try { await write(principal); }
+            catch (Exception exception) when (exception is not (OperationCanceledException or TerritorialEntityRuleException { BaselineConflict: true }))
+            {
+                failed = true;
+                throw;
+            }
+        });
+        if (!result && failed && generation == EditorGeneration)
+            _errorMessage = Message;
+        return result;
     }
 
     /// <inheritdoc />
     protected override bool IsDomainRejection(Exception exception) => exception is TerritorialEntityRuleException;
 
-    private async Task CompleteWriteAsync(int? createdId, bool close, bool preserveLaterInput = false)
+    private Task CompleteWriteAsync(int? createdId, bool close, string resultMessage)
+        => CompleteParentAwareWriteAsync(resultMessage, () => LeaveAfterConfirmedWriteAsync(createdId, close));
+
+    private async Task LeaveAfterConfirmedWriteAsync(int? createdId, bool close)
     {
         var generation = EditorGeneration;
-        await RefreshOpenerAsync();
-        if (generation != EditorGeneration) return;
-        if (preserveLaterInput && (close || createdId is not null) && EditorDraftRegistration is { } registration)
+        if ((close || createdId is not null) && EditorDraftRegistration is { } registration)
         {
-            var scope = await registration.ReadEditorScopeAsync("main", Lifetime);
-            if (generation != EditorGeneration || !ReferenceEquals(EditorDraftRegistration, registration)) return;
-            if (Dirty || scope.HasRaw)
+            bool Current() => generation == EditorGeneration && !Lifetime.IsCancellationRequested &&
+                ReferenceEquals(EditorDraftRegistration, registration);
+            try
             {
-                Message = "Запись подтверждена. Более поздний ввод остался в открытой карточке.";
+                var scope = await registration.ReadEditorScopeAsync("main", Lifetime);
+                if (!Current()) return;
+                if (Dirty || scope.HasRaw)
+                {
+                    Message = "Запись подтверждена. Более поздний ввод остался в открытой карточке.";
+                    return;
+                }
+            }
+            catch (Exception exception) when (exception is JSException or InvalidOperationException or OperationCanceledException)
+            {
+                if (Current()) Message = "Запись подтверждена. Не удалось проверить более поздний ввод. Форма оставлена открытой.";
                 return;
             }
         }
@@ -288,48 +353,97 @@ public partial class TerritorialEntityForm
         return url.Uri.AbsoluteUri;
     }
 
+    private bool _exportDialogOpen;
+
     private async Task OpenExportAsync()
     {
-        if (Busy || Loading || Clean?.Record.Id is not int id || id <= 0 || ExportUrl(id) is not { } url) return;
+        if (_exportDialogOpen || Busy || Loading || Clean?.Record.Id is not int id || id <= 0 || ExportUrl(id) is not { } url) return;
+        var generation = EditorGeneration;
+        bool Current() => generation == EditorGeneration && !Lifetime.IsCancellationRequested && Clean?.Record.Id == id;
+        _exportDialogOpen = true;
         try
         {
             var actor = await Clayzor.Lib.Entities.Inventory.Employee.GetCurrentAsync(Db, await ReadPrincipalAsync(), Lifetime);
-            if (actor is null || await TerritorialEntityData.ReadTerritoryAsync(Db, id, Lifetime) is null)
+            if (!Current()) return;
+            if (actor is null || actor.Id != CurrentUser?.Id || await TerritorialEntityData.ReadTerritoryAsync(Db, id, Lifetime) is null)
             {
-                Message = "Территория недоступна для экспорта.";
+                if (Current()) Message = "Территория недоступна для экспорта.";
                 return;
             }
-            if (Clean?.Record.Id == id && !await WindowService.OpenAsync(url, $"territory-export-{id}", Lifetime))
-                Message = "Браузер заблокировал открытие экспорта.";
+            if (!Current() || actor.Id != CurrentUser?.Id) return;
+            var parameters = new DialogParameters<TerritoryExportDialog> { { d => d.Url, url } };
+            var dialog = await Dialogs.ShowExAsync<TerritoryExportDialog>("Выполнить экспорт в 1С", parameters,
+                new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, MaxWidth = MaxWidth.Small,
+                    FullWidth = true, BackdropClick = false, CloseOnEscapeKey = true });
+            if (!Current())
+                dialog.Close(DialogResult.Cancel());
+            else
+                await dialog.Result;
         }
-        catch (Exception e) when (e is not OperationCanceledException) { Message = "Не удалось открыть экспорт территории."; }
+        catch (OperationCanceledException) when (!Current()) { }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            if (Current()) Message = "Не удалось открыть экспорт территории.";
+        }
+        finally { _exportDialogOpen = false; }
     }
 
     private async Task OpenPhoneAsync()
     {
         if (_id <= 0 || !Access.PhoneInsert) return;
-        await JS.InvokeVoidAsync("clayFormWindow.registerRefresh", Lifetime, FormKey, _refreshReference ??= DotNetObjectReference.Create(this));
-        if (!await WindowService.OpenAsync(Navigation.ToAbsoluteUri(TerritorialEntityRoutes.PhoneCreate(_id)).AbsoluteUri,
-                "territory-phone-code", Lifetime))
-            Message = "Браузер заблокировал окно телефонного кода.";
+        var id = _id;
+        var generation = EditorGeneration;
+        bool Current() => generation == EditorGeneration && !Lifetime.IsCancellationRequested && _id == id && Access.PhoneInsert;
+        try
+        {
+            if (_refreshReference is null)
+            {
+                var reference = DotNetObjectReference.Create(this);
+                try
+                {
+                    await JS.InvokeVoidAsync("clayFormWindow.registerRefresh", Lifetime, _refreshRegistrationId, reference);
+                    _refreshReference = reference;
+                }
+                catch
+                {
+                    reference.Dispose();
+                    throw;
+                }
+            }
+            if (Current() && !await WindowService.OpenAsync(Navigation.ToAbsoluteUri(TerritorialEntityRoutes.PhoneCreate(id)).AbsoluteUri,
+                    "territory-phone-code", Lifetime, refreshRegistrationId: _refreshRegistrationId) && Current())
+                Message = "Браузер заблокировал окно телефонного кода.";
+        }
+        catch (Exception e) when (e is JSException or InvalidOperationException or OperationCanceledException)
+        {
+            if (Current()) Message = "Не удалось открыть окно телефонного кода.";
+        }
     }
 
+    private readonly string _refreshRegistrationId = Guid.NewGuid().ToString("N");
     private DotNetObjectReference<TerritorialEntityForm>? _refreshReference;
 
     /// <summary>Перечитывает только телефонные коды после сохранения дочерней карточки.</summary>
     [JSInvokable]
-    public Task RefreshFromChildAsync() => InvokeAsync(async () =>
+    public async Task<bool> RefreshFromChildAsync()
     {
-        if (_phoneGrid is not null)
-            await _phoneGrid.RefreshFromChildAsync();
-    });
+        var refreshed = false;
+        await InvokeAsync(async () =>
+        {
+            var generation = EditorGeneration;
+            if (_phoneGrid is { } grid)
+                refreshed = await grid.RefreshFromChildAsync() &&
+                    generation == EditorGeneration && ReferenceEquals(grid, _phoneGrid);
+        });
+        return refreshed;
+    }
 
     /// <inheritdoc />
     public override async ValueTask DisposeAsync()
     {
         if (_refreshReference is not null)
         {
-            try { await JS.InvokeVoidAsync("clayFormWindow.unregisterRefresh", FormKey); }
+            try { await JS.InvokeVoidAsync("clayFormWindow.unregisterRefresh", _refreshRegistrationId); }
             catch (JSDisconnectedException) { }
             _refreshReference.Dispose();
         }

@@ -22,7 +22,7 @@ public partial class MaintenancePage
     {
         if (_disposed) return;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, _lifetime.Token);
-        if (IsBusy || HasUnsentConfirmation && !await ResolveUnsentConfirmationAsync(request.Token))
+        if (IsBusy || HasUnsentConfirmation && !await ResolveUnsentConfirmationAsync(request.Token, leaving: true))
         {
             context.PreventNavigation();
             return;
@@ -52,7 +52,7 @@ public partial class MaintenancePage
         }
     }
 
-    private async Task<bool> ResolveUnsentConfirmationAsync(CancellationToken token)
+    private async Task<bool> ResolveUnsentConfirmationAsync(CancellationToken token, bool leaving = false)
     {
         if (_disposed || IsBusy || !HasUnsentConfirmation || _registration is not { } registration ||
             _pendingConfirmation is not { } id || token.IsCancellationRequested)
@@ -70,7 +70,15 @@ public partial class MaintenancePage
             var scope = await registration.ReadEditorScopeAsync(ConfirmationScope, token);
             if (!Current()) return false;
 
-            var dialog = await Dialogs.ShowExAsync<ClayEditorCancelDialog>("Отмена вопроса", new DialogParameters(),
+            var parameters = new DialogParameters<ClayEditorCancelDialog>
+            {
+                { dialog => dialog.Title, "Отмена вопроса" },
+                { dialog => dialog.Message, "Подтверждение выполнения ещё не отправлено. Что сделать с вопросом?" },
+                { dialog => dialog.ContinueText, "Оставить вопрос" },
+                { dialog => dialog.CloseText, leaving ? "Отменить вопрос и уйти" : "Отменить вопрос" },
+                { dialog => dialog.ResetText, "Отменить вопрос и обновить список" },
+            };
+            var dialog = await Dialogs.ShowExAsync<ClayEditorCancelDialog>("Отмена вопроса", parameters,
                 new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseButton = true, CloseOnEscapeKey = true });
             DialogResult? result;
             try { result = await dialog.Result.WaitAsync(token); }

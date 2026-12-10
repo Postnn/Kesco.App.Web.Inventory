@@ -106,7 +106,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private readonly ClayToolbarButtonOptions _reconcileAtsOptions = new() { Text = "Сверить ATS без повтора", Title = "Проверить результат ATS только чтением" };
     private int _networkAttachmentCount;
     private int _networkVersion;
-    private IReadOnlyList<EquipmentNetworkNameHistory> _networkNameHistory = [];
     private IReadOnlyList<EquipmentNetworkPortLink> _networkPorts = [];
 
     private MudForm? _form;
@@ -147,6 +146,9 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private bool _loaded;
     private bool _notFound;
     private string? _loadError;
+    private Clayzor.Lib.Web.Controls.ClayErrorService Errors =>
+        Services.GetService<Clayzor.Lib.Web.Controls.ClayErrorService>() ?? new Clayzor.Lib.Web.Controls.ClayErrorService();
+
     private bool _allowNavigation;
     private bool _disposed;
     private int _loadedId = -1;
@@ -345,8 +347,9 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
-            if (!_disposed && version == _accountSecretVersion)
-                _validationMessage = $"Не удалось прочитать пароль. {ErrorDetails(ex)}";
+            if (!_disposed && version == _accountSecretVersion && _model?.Id == equipmentId &&
+                _accounts.Any(item => item.Login == login) && FindSqlException(ex) is null)
+                Snackbar.Add("Невозможно получить пароль по указанным параметрам.", Severity.Warning);
         }
         finally
         {
@@ -617,7 +620,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             var lastInventory = details.LastInventory;
             var networkAttachmentCount = details.NetworkAttachmentCount;
             var networkPorts = details.NetworkPorts;
-            var networkNameHistory = details.NetworkNameHistory;
             DateTime? localWriteOff = null;
             if (model.WriteOffAtUtc is not null)
             {
@@ -627,7 +629,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                     return;
             }
             var localDates = await LoadLocalDatesAsync(GetDisplayDates(
-                locations, responsibles, simCards, networkNameHistory, lastInventory,
+                locations, responsibles, simCards, lastInventory,
                 phones, computerHistory, simServices, licenses, softwareInstallations, accounting));
             if (!IsCurrent(version, id))
                 return;
@@ -671,7 +673,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             _lastInventory = lastInventory;
             _networkAttachmentCount = networkAttachmentCount;
             _networkPorts = networkPorts;
-            _networkNameHistory = networkNameHistory;
             _phoneToAdd = null;
             _phoneVersion++;
             _confirmedOwnerId = model.OwnerId;
@@ -700,14 +701,13 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (IsCurrent(version, id) && FindSqlException(ex) is not null)
         {
-            var sql = FindSqlException(ex)!;
             if (reset is null)
             {
                 _model = null;
-                _loadError = sql.Message;
+                _loadError = "Не удалось загрузить оборудование.";
             }
             else if (IsCurrent(reset))
-                _validationMessage = $"Не удалось перечитать оборудование. {sql.Message} Черновик сохранён.";
+                _warningMessage = "Черновик сохранён. Чтобы перечитать оборудование, нажмите «Обновить».";
         }
         finally
         {
@@ -999,17 +999,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 : null;
             if (_disposed || version != _phoneVersion || !ReferenceEquals(model, _model))
                 return;
-            _phones.Add(new EquipmentPhoneLink
-            {
-                PhoneId = phone.Id,
-                EquipmentId = model.Id,
-                Description = phone.Name,
-                ConnectionEquipmentId = connectionId,
-                AutoDialNumber = string.Empty,
-                Notes = string.Empty,
-            });
-            _phoneToAdd = null;
-            UpdatePhoneSourceFilters();
+            if (!AddResolvedPhone(model, phone, connectionId))
+                _phoneToAdd = null;
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
         {
@@ -1020,9 +1011,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task EditPhoneReturnAsync(EquipmentPhoneLink item)
     {
-        if (_model is not { } model || CurrentUser is not { } actor || !CanEditPhones || _saving ||
-            item.EquipmentId != model.Id || item.PhoneId <= 0 || !_phones.Contains(item))
+        if (_model is not { } model || CurrentUser is not { } actor || !CanEditPhones || _saving)
             return;
+        const string missingPhone = "Не удалось найти телефонный номер в списке. Обновите карточку оборудования.";
+        if (item.EquipmentId != model.Id || item.PhoneId <= 0 || !_phones.Contains(item))
+        {
+            _validationMessage = missingPhone;
+            return;
+        }
 
         var opening = CaptureEditorOpening();
         var phoneId = item.PhoneId;
@@ -1037,10 +1033,18 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
 
         var original = originals.SingleOrDefault();
+        var phoneCaption = string.IsNullOrWhiteSpace(item.Description) ? "<не определен>" : item.Description;
+        var equipmentCaption = $"{model.EquipmentTypeName} {model.ModelName}".Trim();
+        if (equipmentCaption.Length == 0) equipmentCaption = $"#{model.Id}";
+        if (!string.IsNullOrWhiteSpace(model.SerialNumber)) equipmentCaption += $" SN: {model.SerialNumber}";
         var parameters = new DialogParameters<EquipmentPhoneDialog>
         {
             { dialog => dialog.ReturnDate, initial.ReturnDate },
             { dialog => dialog.Notes, initial.Notes },
+            { dialog => dialog.PhoneContext, RenderLink(string.IsNullOrWhiteSpace(item.Description) ? null : PhoneUrl(phoneId),
+                phoneCaption, "Открыть карточку телефонного номера", $"tel-form:{phoneId}") },
+            { dialog => dialog.EquipmentContext, RenderLink(EquipmentUrl(model.Id), equipmentCaption,
+                "Открыть карточку оборудования", $"equipment-form:{model.Id}") },
             { dialog => dialog.PresenceTarget, GetPresenceTarget() },
         };
         bool OwnsLink() => IsCurrentCore(opening) && CurrentUser?.Id == actor.Id && CanEditPhones && _phones.Contains(item) &&
@@ -1049,8 +1053,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var result = await ShowDialogAsync<EquipmentPhoneDialog>("Срок возврата", parameters,
             draftKey: phoneId.ToString(System.Globalization.CultureInfo.InvariantCulture), openingContext: opening,
             readFreshCancellationState: ReadCancellationStateAsync, newCancellationRecord: original is null);
-        if (result is null || result.Canceled || result.Data is not EquipmentPhoneReturnResult value || !OwnsLink())
+        if (result is null || result.Canceled || result.Data is not EquipmentPhoneReturnResult value)
             return;
+        if (!OwnsLink())
+        {
+            if (IsCurrentCore(opening) && CurrentUser?.Id == actor.Id && CanEditPhones)
+                _validationMessage = !_phones.Contains(item) ? missingPhone : "Связь изменилась. Сверьте данные основной карточки.";
+            return;
+        }
         item.ReturnDate = value.ReturnDate;
         item.Notes = value.Notes;
 
@@ -1160,6 +1170,19 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var clientNow = await GetClientNowAsync();
         if (!IsCurrent(opening))
             return;
+        var openingNotes = existing?.Notes ?? string.Empty;
+        if (!isEdit && !_draftRestoring && _restoredEditorState is null &&
+            _locations.LastOrDefault() is { } previous && !string.IsNullOrWhiteSpace(previous.Notes))
+        {
+            var previousNotes = previous.Notes;
+            var copy = await ConfirmAsync("Сообщение", $"Добавить примечание:\n{previousNotes}\nиз предыдущего расположения?");
+            if (!IsCurrent(opening))
+                return;
+            if (copy && _locations.LastOrDefault() is { } current &&
+                current.FromUtc == previous.FromUtc && current.LocationId == previous.LocationId &&
+                string.Equals(current.Notes, previousNotes, StringComparison.Ordinal))
+                openingNotes = previousNotes;
+        }
         var parameters = new DialogParameters<EquipmentLocationDialog>
         {
             { dialog => dialog.EquipmentId, opening.EquipmentId },
@@ -1171,7 +1194,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.FromDate, fromLocal?.Date },
             { dialog => dialog.FromTime, fromLocal?.TimeOfDay },
             { dialog => dialog.ReturnDate, existing?.ReturnDate },
-            { dialog => dialog.Notes, existing?.Notes ?? string.Empty },
+            { dialog => dialog.Notes, openingNotes },
             { dialog => dialog.Original, original },
             { dialog => dialog.FreshOriginal, existing },
             { dialog => dialog.FreshOriginalActive, freshActive },
@@ -1227,7 +1250,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             return EquipmentEditorSaveResult.Reject("Оборудование не загружено.");
         var isEdit = existing is not null || value.Original is not null;
         if (!isEdit && _locations.LastOrDefault()?.LocationId == value.LocationId)
-            return EquipmentEditorSaveResult.Reject("Оборудование уже находится в выбранном расположении.");
+            return EquipmentEditorSaveResult.Reject("Оборудование уже находится на этом расположении!");
         if (isEdit)
         {
             if (value.Original is null || value.Original.EquipmentId != _model.Id)
@@ -1458,7 +1481,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         }
         if (mode == EquipmentResponsibleDialogMode.Withdraw && value.EmployeeId is not null &&
             value.EmployeeId == value.Original?.SubjectId)
-            return EquipmentEditorSaveResult.Reject("Следующий ответственный должен отличаться от действующего.");
+            return EquipmentEditorSaveResult.Reject("Указанный сотрудник уже является ответственным за это оборудование!");
         var version = ++_locationVersion;
         var pageVersion = _operationVersion;
         var employeeId = CurrentUser?.Id;
@@ -1527,6 +1550,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             _accountPasswords.Remove(existing.Login);
             _accountSecretVersion++;
         }
+        var originalLogin = existing?.Login;
+        var editorKey = originalLogin ?? string.Empty;
         var parameters = new DialogParameters<EquipmentAccountDialog>
         {
             { dialog => dialog.EquipmentId, equipmentId },
@@ -1534,15 +1559,18 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.Login, existing?.Login ?? string.Empty },
             { dialog => dialog.LimitedRights, existing?.LimitedRights > 0 },
             { dialog => dialog.Notes, existing?.Notes ?? string.Empty },
-            { dialog => dialog.Save, (Func<EquipmentAccountDialogResult, Task<EquipmentEditorSaveResult>>)(value => SaveAccountDraftAsync(existing, value)) },
+            { dialog => dialog.Save, (Func<EquipmentAccountDialogResult, Task<EquipmentEditorSaveResult>>)SaveAndAdvanceAccountAsync },
+            { dialog => dialog.DeleteAccount, (Func<string, Task<EquipmentEditorSaveResult?>>)(version =>
+                existing is not null && ActiveDraftScope == AccountDraftScope(editorKey) &&
+                _activeEditorContext is { Component: EquipmentAccountDialog } context
+                    ? DeleteAccountCoreAsync(existing, context, version) : Task.FromResult<EquipmentEditorSaveResult?>(null)) },
         };
-        var originalLogin = existing?.Login;
         (string State, string Password)? pendingCredential = null;
         try
         {
             await ShowDialogAsync<EquipmentAccountDialog>(
                 "Учётная запись", parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple },
-                originalLogin ?? string.Empty, presence: existing is not null && existing.EquipmentId == equipmentId
+                editorKey, presence: existing is not null && existing.EquipmentId == equipmentId
                     ? Service.CreateAccountPresence(equipmentId, originalLogin!, Configuration[EquipmentFormService.AccountPresenceKeySetting])
                     : null, readFreshCancellationState: ReadAccountCancellationStateAsync, newCancellationRecord: existing is null,
                 acceptFreshCancellationState: (component, state) =>
@@ -1551,9 +1579,25 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                         editor.AcceptFreshResetPassword(pending.Password);
                     pendingCredential = null;
                 },
-                discardFreshCancellationState: () => pendingCredential = null);
+                discardFreshCancellationState: () => pendingCredential = null,
+                resolveCommittedPresence: component =>
+                    component is EquipmentAccountDialog { OriginalLogin: { Length: > 0 } login, OriginalVersion: { Length: > 0 } } editor &&
+                    editor.EquipmentId == equipmentId
+                        ? Service.CreateAccountPresence(equipmentId, login, Configuration[EquipmentFormService.AccountPresenceKeySetting])
+                        : null);
         }
         finally { pendingCredential = null; }
+
+        async Task<EquipmentEditorSaveResult> SaveAndAdvanceAccountAsync(EquipmentAccountDialogResult value)
+        {
+            var result = await SaveAccountDraftAsync(existing, value, editorKey);
+            if (result.CanClose && existing is null)
+            {
+                originalLogin = value.Login;
+                existing = new EquipmentAccount { EquipmentId = equipmentId, Login = value.Login };
+            }
+            return result;
+        }
 
         async Task<string?> ReadAccountCancellationStateAsync(int id, int employeeId, CancellationToken token)
         {
@@ -1581,10 +1625,11 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task<EquipmentEditorSaveResult> SaveAccountDraftAsync(
         EquipmentAccount? existing,
-        EquipmentAccountDialogResult value)
+        EquipmentAccountDialogResult value,
+        string editorKey)
     {
         if (_model is not { } model || CurrentUser is not { } actor || !_canEdit || !ShowAccounts ||
-            _activeEditor is not { } editor || ActiveDraftScope != AccountDraftScope(existing?.Login ?? string.Empty))
+            _activeEditor is not { } editor || ActiveDraftScope != AccountDraftScope(editorKey))
             return EquipmentEditorSaveResult.Reject("Контекст учётной записи изменился. Откройте редактор заново.");
         var equipmentId = model.Id;
         if (existing is not null && (existing.EquipmentId != equipmentId ||
@@ -1614,50 +1659,54 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task DeleteAccountAsync(EquipmentAccount account)
     {
+        var result = await DeleteAccountCoreAsync(account);
+        if (result is { CanClose: false, Message: not null })
+            _validationMessage = result.Message;
+    }
+
+    private async Task<EquipmentEditorSaveResult?> DeleteAccountCoreAsync(EquipmentAccount account,
+        EquipmentEditorContext? editorContext = null, string? editorVersion = null)
+    {
+        bool OwnsEditor() => editorContext is null ? _activeEditor is null :
+            editorContext.IsCurrent && ReferenceEquals(editorContext, _activeEditorContext);
         if (_model is not { } model || CurrentUser is not { } actor || model.Id != account.EquipmentId ||
-            !_canEdit || !ShowAccounts || _saving || _activeEditor is not null)
-            return;
+            !_canEdit || !ShowAccounts || _saving || !OwnsEditor())
+            return null;
 
         var openingVersion = _accountVersion;
         var pageVersion = _operationVersion;
         var login = account.Login;
         bool Current() => IsCurrentSave(model, pageVersion) && openingVersion == _accountVersion && !_saving &&
-            CurrentUser?.Id == actor.Id && _canEdit && ShowAccounts && _activeEditor is null;
+            CurrentUser?.Id == actor.Id && _canEdit && ShowAccounts && OwnsEditor();
 
         string? expectedVersion;
         try
         {
             var snapshot = await Service.GetAccountEditSnapshotAsync(model.Id, login);
-            if (!Current()) return;
-            if (snapshot.LimitedRights != account.LimitedRights || snapshot.Notes != account.Notes ||
-                snapshot.ExpectedVersion is null)
-            {
-                _validationMessage = "Учётная запись изменилась. Сверьте актуальные данные перед удалением.";
-                return;
-            }
+            if (!Current()) return null;
+            if (snapshot.ExpectedVersion is null || (editorContext is null
+                ? snapshot.LimitedRights != account.LimitedRights || snapshot.Notes != account.Notes
+                : !string.Equals(snapshot.ExpectedVersion, editorVersion, StringComparison.Ordinal)))
+                return EquipmentEditorSaveResult.Reject("Учётная запись изменилась. Сверьте актуальные данные перед удалением.");
             expectedVersion = snapshot.ExpectedVersion;
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or UnauthorizedAccessException or InvalidOperationException)
         {
-            if (Current()) _validationMessage = $"Не удалось подтвердить исходную учётную запись. Удаление не отправлено. {ErrorDetails(ex)}";
-            return;
+            return Current() ? EquipmentEditorSaveResult.Reject(
+                $"Не удалось подтвердить исходную учётную запись. Удаление не отправлено. {ErrorDetails(ex)}") : null;
         }
 
-        if (!await ConfirmAsync("Удаление учётной записи", $"Удалить учётную запись «{login}»?") || !Current())
-            return;
+        if (!await ConfirmAsync("Удаление учётной записи",
+            $"Вы уверены, что хотите удалить информацию об учетной записи оборудования?\nЛогин: {login}") || !Current())
+            return null;
 
         var version = ++_accountVersion;
         var target = new EquipmentAccount { EquipmentId = model.Id, Login = login, ExpectedVersion = expectedVersion };
         bool SameWrite() => IsCurrent(pageVersion, model.Id) && version == _accountVersion && _model?.Id == model.Id &&
-            CurrentUser?.Id == actor.Id && _activeEditor is null;
-        var result = await SaveChildDraftAsync("Удаление учётной записи", "Учётная запись удалена.", new { login },
+            CurrentUser?.Id == actor.Id && OwnsEditor();
+        return await SaveChildDraftAsync("Удаление учётной записи", "Учётная запись удалена.", new { login },
             () => Service.DeleteAccountAsync(target, actor.Id, _pageCts.Token), RefreshAccountsAsync,
             SameWrite, commandKind: EquipmentFormService.DeleteAccountCommand);
-        if (SameWrite() && !result.CanClose && result.Message is not null)
-        {
-            _validationMessage = result.Message;
-            StateHasChanged();
-        }
     }
 
     private async Task RefreshAccountsAsync()
@@ -1706,14 +1755,27 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.License, latest?.License ?? string.Empty },
             { dialog => dialog.Notes, latest?.Notes ?? string.Empty },
             { dialog => dialog.Configurations, _standardConfigurations },
-            { dialog => dialog.Save, (Func<EquipmentComputerSnapshot, Task<EquipmentEditorSaveResult>>)(snapshot => SaveComputerDraftAsync(snapshot, opening, expectedModelId)) },
+            { dialog => dialog.Save, (Func<EquipmentComputerSnapshot, Task<EquipmentEditorSaveResult>>)SaveAndAdvanceBaselineAsync },
             { dialog => dialog.HasUnresolvedComputerOperation, false },
         };
         await ShowDialogAsync<EquipmentComputerDialog>(
-            "Компьютер", parameters, new DialogOptionsEx { MaxWidth = MaxWidth.Medium, FullWidth = true },
+            "Компьютер", parameters, new DialogOptionsEx { MaxWidth = MaxWidth.Small, FullWidth = true },
             openingContext: opening, presence: opening.EquipmentId > 0 && expectedExisting
                 ? Service.CreateComputerPresence(opening.EquipmentId, openedDay, expectedModelId) : null,
-            readFreshCancellationState: ReadComputerCancellationStateAsync, newCancellationRecord: !expectedExisting);
+            readFreshCancellationState: ReadComputerCancellationStateAsync, newCancellationRecord: !expectedExisting,
+            resolveCommittedPresence: component =>
+                component is EquipmentComputerDialog { ExpectedExisting: true } editor && editor.ChangedAt != default &&
+                editor.EquipmentId == opening.EquipmentId && editor.Date.Date == openedDay
+                    ? Service.CreateComputerPresence(opening.EquipmentId, openedDay, expectedModelId)
+                    : null);
+
+        async Task<EquipmentEditorSaveResult> SaveAndAdvanceBaselineAsync(EquipmentComputerSnapshot snapshot)
+        {
+            var result = await SaveComputerDraftAsync(snapshot, opening, expectedModelId);
+            if (result.CanClose && IsCurrent(opening))
+                expectedExisting = true;
+            return result;
+        }
 
         async Task<string?> ReadComputerCancellationStateAsync(int equipmentId, int employeeId, CancellationToken token)
         {
@@ -1815,7 +1877,10 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.ContractId, existing?.ContractId },
             { dialog => dialog.PersonalDataPersonId, existing?.PersonalDataPersonId },
             { dialog => dialog.CurrentEmployeeId, currentEmployeeId },
-            { dialog => dialog.Save, (Func<EquipmentSimDialogResult, Task<EquipmentEditorSaveResult>>)(value => SaveSimDraftAsync(value, opening)) },
+            { dialog => dialog.Save, (Func<EquipmentSimDialogResult, Task<EquipmentEditorSaveResult>>)SaveAndAdvanceSimAsync },
+            { dialog => dialog.DeleteSim, (Func<string, Task<EquipmentEditorSaveResult?>>)(version =>
+                ActiveDraftScope == SimDraftScope && opening.EditorContext is { Component: EquipmentSimDialog }
+                    ? DeleteSimCoreAsync(opening, version) : Task.FromResult<EquipmentEditorSaveResult?>(null)) },
         };
         var expectedExisting = existing is not null;
         (string State, EquipmentSimSecrets Secrets, int CustomerType)? pendingReset = null;
@@ -1831,9 +1896,21 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                         editor.AcceptFreshResetSecrets(pending.Secrets, pending.CustomerType);
                     pendingReset = null;
                 },
-                discardFreshCancellationState: () => pendingReset = null);
+                discardFreshCancellationState: () => pendingReset = null,
+                resolveCommittedPresence: component =>
+                    component is EquipmentSimDialog { HasExisting: true, OriginalVersion: { Length: > 0 } } editor &&
+                    editor.EquipmentId == opening.EquipmentId
+                        ? Service.CreateSimPresence(opening.EquipmentId) : null);
         }
         finally { pendingReset = null; }
+
+        async Task<EquipmentEditorSaveResult> SaveAndAdvanceSimAsync(EquipmentSimDialogResult value)
+        {
+            var result = await SaveSimDraftAsync(value, opening);
+            if (result.CanClose && IsCurrent(opening))
+                expectedExisting = true;
+            return result;
+        }
 
         async Task<string?> ReadSimCancellationStateAsync(int equipmentId, int employeeId, CancellationToken token)
         {
@@ -1934,48 +2011,55 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task DeleteSimAsync()
     {
-        if (_model is null || CurrentUser is not { } actor || !CanEditSim || _saving || _activeEditor is not null ||
-            _simCards.SingleOrDefault() is not { } existing)
-            return;
+        var result = await DeleteSimCoreAsync();
+        if (result is { CanClose: false, Message: not null })
+            _validationMessage = result.Message;
+    }
 
-        var opening = CaptureEditorOpening();
+    private async Task<EquipmentEditorSaveResult?> DeleteSimCoreAsync(
+        EquipmentEditorOpening? dialogOpening = null, string? editorVersion = null)
+    {
+        bool OwnsEditor() => dialogOpening is null ? _activeEditor is null :
+            dialogOpening.EditorContext is { } context && ReferenceEquals(context, _activeEditorContext);
+        if (_model is null || CurrentUser is not { } actor || !CanEditSim || _saving || !OwnsEditor() ||
+            _simCards.SingleOrDefault() is not { } existing)
+            return null;
+
+        var opening = dialogOpening ?? CaptureEditorOpening();
+        if (!IsCurrent(opening)) return null;
         var openingVersion = _simVersion;
         string? expectedVersion;
         try
         {
             var snapshot = await Service.GetSimEditorSnapshotAsync(opening.EquipmentId);
-            if (!IsCurrent(opening) || openingVersion != _simVersion) return;
-            if (snapshot?.EditorVersion is null || snapshot.CaptureOriginal() != existing.CaptureOriginal())
-            {
-                _validationMessage = "Сведения SIM изменились. Сверьте актуальные данные перед удалением.";
-                return;
-            }
+            if (!IsCurrent(opening) || openingVersion != _simVersion || !OwnsEditor()) return null;
+            if (snapshot is null)
+                return EquipmentEditorSaveResult.Reject("Не удалось получить информацию о sim-карте!");
+            if (snapshot.EditorVersion is null || (dialogOpening is null
+                ? snapshot.CaptureOriginal() != existing.CaptureOriginal()
+                : !string.Equals(snapshot.EditorVersion, editorVersion, StringComparison.Ordinal)))
+                return EquipmentEditorSaveResult.Reject("Сведения SIM изменились. Сверьте актуальные данные перед удалением.");
             expectedVersion = snapshot.EditorVersion;
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or UnauthorizedAccessException or InvalidOperationException)
         {
-            if (IsCurrent(opening) && openingVersion == _simVersion)
-                _validationMessage = $"Не удалось подтвердить исходные сведения SIM. Удаление не отправлено. {ErrorDetails(ex)}";
-            return;
+            return IsCurrent(opening) && openingVersion == _simVersion && OwnsEditor()
+                ? EquipmentEditorSaveResult.Reject($"Не удалось подтвердить исходные сведения SIM. Удаление не отправлено. {ErrorDetails(ex)}")
+                : null;
         }
 
         if (!await ConfirmAsync("Удаление сведений SIM", "Удалить сведения SIM без удаления самого оборудования?") ||
-            !IsCurrent(opening) || openingVersion != _simVersion || _activeEditor is not null || CurrentUser?.Id != actor.Id)
-            return;
+            !IsCurrent(opening) || openingVersion != _simVersion || !OwnsEditor() || CurrentUser?.Id != actor.Id)
+            return null;
 
         var version = ++_simVersion;
         var attemptId = Guid.NewGuid();
-        bool Current() => IsCurrent(opening) && version == _simVersion && CurrentUser?.Id == actor.Id && _activeEditor is null;
-        var result = await SaveChildDraftAsync(
+        bool Current() => IsCurrent(opening) && version == _simVersion && CurrentUser?.Id == actor.Id && OwnsEditor();
+        return await SaveChildDraftAsync(
             "Удаление сведений SIM", "Сведения SIM удалены.",
             new { DuplicateEquipmentId = (int?)null },
             () => Service.DeleteSimAsync(opening.EquipmentId, expectedVersion, actor.Id, _pageCts.Token),
             RefreshSimAsync, Current, attemptId: attemptId, commandKind: EquipmentFormService.DeleteSimCommand);
-        if (Current() && !result.CanClose && result.Message is not null)
-        {
-            _validationMessage = result.Message;
-            StateHasChanged();
-        }
     }
 
     private async Task RefreshSimAsync()
@@ -2216,7 +2300,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             { dialog => dialog.Save, SaveSoftwareDraftAsync },
         };
         await ShowDialogAsync<EquipmentSoftwareDialog>("Установленное ПО", parameters,
-            new DialogOptionsEx { MaxWidth = MaxWidth.Medium, FullWidth = true },
+            new DialogOptionsEx { MaxWidth = MaxWidth.Small, FullWidth = true },
             draftKey: existing?.Id.ToString(),
             presence: _model.Id > 0 && existing is { Id: > 0 } ? Service.CreateSoftwarePresence(_model.Id, existing.Id) : null,
             readFreshCancellationState: ReadSoftwareCancellationStateAsync, newCancellationRecord: existing is null);
@@ -2292,7 +2376,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         };
         await ShowDialogAsync<EquipmentAccountingDialog>(
             "Бухгалтерский учёт", parameters,
-            new DialogOptionsEx { MaxWidth = MaxWidth.Medium, FullWidth = true },
+            new DialogOptionsEx { MaxWidth = MaxWidth.Small, FullWidth = true },
             existing?.Id.ToString(),
             presence: _model.Id > 0 && existing is { Id: > 0 } ? Service.CreateAccountingPresence(_model.Id, existing.Id) : null,
             readFreshCancellationState: ReadAccountingCancellationStateAsync, newCancellationRecord: existing is null);
@@ -2301,7 +2385,11 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         {
             var fresh = await Service.ReadAccountingEditorResetAsync(equipmentId, existing?.Id ?? 0,
                 employeeId, openingOwnerId, openingDate, token);
-            return fresh is null ? null : JsonSerializer.Serialize(new { Value = fresh });
+            return fresh is null ? null : JsonSerializer.Serialize(new
+            {
+                Value = fresh,
+                AccountingType = fresh.Id > 0 ? (bool?)fresh.IsMaterial : null,
+            });
         }
     }
 
@@ -2339,11 +2427,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         return error.InnerException is null ? null : FindSqlException(error.InnerException);
     }
 
-    private static string ErrorDetails(Exception error)
-    {
-        var sql = FindSqlException(error);
-        return sql is null || ReferenceEquals(sql, error) ? error.Message : $"{error.Message} {sql.Message}";
-    }
+    private static string ErrorDetails(Exception error) =>
+        FindSqlException(error) is null ? error.Message : "";
 
     private async Task<EquipmentEditorSaveResult> SaveChildDraftAsync(
         string operationName,
@@ -2371,7 +2456,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             }
             catch (Exception ex) when (FindSqlException(ex) is not null)
             {
-                return EquipmentEditorSaveResult.Reject($"Команда «{operationName}» не выполнена. {ErrorDetails(ex)}");
+                return EquipmentEditorSaveResult.Reject($"Команда «{operationName}» не выполнена. Ввод сохранён.");
             }
             catch (Exception ex) when (ex is System.Data.SqlTypes.SqlTypeException or InvalidOperationException or UnauthorizedAccessException)
             {
@@ -2525,19 +2610,19 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             return;
         if (IsModified)
         {
-            _validationMessage = "Сохраните оборудование перед просмотром конфигурации.";
+            _validationMessage = "Данные на форме были изменены, сохраните оборудование перед просмотром конфигурации.";
             return;
         }
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(_model.MacAddress))
-            errors.Add("Укажите MAC-адрес.");
+            errors.Add("Не заполнено поле MAC.");
         if (_model.PhonePoolId is null or <= 0)
-            errors.Add("Выберите телефонный пул.");
+            errors.Add("Не выбран пул телефона.");
         if (string.IsNullOrWhiteSpace(_selectedModel?.PhoneTemplate))
-            errors.Add("Для модели не задан шаблон конфигурации.");
+            errors.Add("Для модели оборудования не задан шаблон конфигурации.");
         if (errors.Count > 0)
         {
-            _validationMessage = string.Join(" ", errors);
+            _validationMessage = string.Join("\n", errors);
             return;
         }
         await OpenWindowAsync($"/Equipment/PhoneConfigHandler.ashx?mac={Uri.EscapeDataString(_model.MacAddress!)}", $"phone-config:{_model.Id}");
@@ -2551,12 +2636,17 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
 
     private async Task OpenNetworkNameHistoryAsync()
     {
-        if (_model is null || !ShowNetworkName)
+        if (_model is not { Id: > 0 } model || !ShowNetworkName || !_loaded || _saving)
             return;
+
+        var equipmentId = model.Id;
+        var version = _operationVersion;
         var parameters = new DialogParameters<EquipmentNetworkNameHistoryDialog>
         {
-            { dialog => dialog.Items, _networkNameHistory },
-            { dialog => dialog.FormatDate, utc => FormatDisplayDate(utc, true) },
+            { dialog => dialog.ReadItems, (CancellationToken token) => Service.GetNetworkNameHistoryAsync(equipmentId, token) },
+            { dialog => dialog.IsCurrent, () => IsCurrent(version, equipmentId) && ShowNetworkName },
+            { dialog => dialog.GetLocalDates, LoadLocalDatesAsync },
+            { dialog => dialog.EmployeeLink, (EquipmentNetworkNameHistory row) => EmployeeLink(row.ChangedById, row.ChangedByName) },
         };
         await DialogService.ShowExAsync<EquipmentNetworkNameHistoryDialog>(
             "История сетевых имён", parameters,
@@ -2570,7 +2660,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var equipmentId = model.Id;
         var editorVersion = _operationVersion;
         var expectedCount = _networkAttachmentCount;
-        if (!attach && !await ConfirmAsync("Отключение сети", "Отключить оборудование от рабочей сети?"))
+        if (!attach && !await ConfirmAsync("Отключение сети", "Вы действительно хотите отсоединить данное оборудование от рабочей сети?"))
             return;
         if (!IsCurrentSave(model, editorVersion) || CurrentUser?.Id != actor.Id || _saving || _activeEditor is not null)
             return;
@@ -2903,7 +2993,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         var operationVersion = _operationVersion;
         var equipmentId = _model?.Id;
         var localDates = await LoadLocalDatesAsync(GetDisplayDates(
-            _locations, _responsibles, _simCards, _networkNameHistory, _lastInventory,
+            _locations, _responsibles, _simCards, _lastInventory,
             _phones, _computerHistory, _simServices, _licenses, _softwareInstallations, _accounting));
         if (_disposed || operationVersion != _operationVersion ||
             equipmentId is not null && _model?.Id != equipmentId)
@@ -2917,7 +3007,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         IEnumerable<EquipmentLocationPeriod> locations,
         IEnumerable<EquipmentResponsiblePeriod> responsibles,
         IEnumerable<EquipmentSimCard> simCards,
-        IEnumerable<EquipmentNetworkNameHistory> networkNameHistory,
         EquipmentActualInventory? lastInventory,
         IEnumerable<EquipmentPhoneLink> phones,
         IEnumerable<EquipmentComputerSnapshot> computerHistory,
@@ -2928,7 +3017,6 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         locations.SelectMany(item => new[] { item.FromUtc, item.ChangedAtUtc })
             .Concat(responsibles.SelectMany(item => new[] { item.FromUtc, item.ToUtc ?? default, item.ChangedAtUtc }))
             .Concat(simCards.SelectMany(item => new[] { item.ActivatedAtUtc, item.ChangedAt }))
-            .Concat(networkNameHistory.Select(item => item.ChangedAtUtc))
             .Concat(lastInventory is null ? Array.Empty<DateTime>() : new[] { lastInventory.CheckedAt, lastInventory.ChangedAt })
             .Concat(phones.Select(item => item.ChangedAt))
             .Concat(computerHistory.Select(item => item.ChangedAt))
@@ -3009,18 +3097,33 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             return false;
         var errors = new List<string>();
         if (_mainConflictMessage is not null) errors.Add(_mainConflictMessage);
-        if (_model.EquipmentTypeId is null || _model.ModelId is null) errors.Add("Выберите тип и модель оборудования.");
-        if (_model.OwnerId is null) errors.Add("Укажите владельца оборудования.");
+        if (_model.DocumentWriteOffId is not null && _writeOffDate is null) errors.Add("Не указана дата списания.");
+        if (_model.EquipmentTypeId != (int)ТипыОборудования.SIM_карта && _writeOffDate is not null && _model.DocumentWriteOffId is null) errors.Add("Не указан документ списания.");
+        if (_model.OwnerId is null) errors.Add("Не указан владелец оборудования.");
+        if (_model.EquipmentTypeId is null || _model.ModelId is null) errors.Add("Не указана модель оборудования.");
         if (_selectedType?.IsSerialNumberRequired > 0 && string.IsNullOrWhiteSpace(_model.SerialNumber)) errors.Add("Укажите серийный номер.");
-        if (_model.DocumentWriteOffId is not null && _writeOffDate is null) errors.Add("Укажите дату списания.");
-        if (_model.EquipmentTypeId != (int)ТипыОборудования.SIM_карта && _writeOffDate is not null && _model.DocumentWriteOffId is null) errors.Add("Укажите документ списания.");
-        if (_selectedType?.MacAddressCount > 0 &&
-            (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress) ||
-             !global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress2) ||
-             !global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddressIlo)))
-            errors.Add("MAC-адрес должен содержать 12 hex-символов; допустимы разделители пробел, двоеточие, дефис и точка.");
-        _validationMessage = errors.Count == 0 ? null : string.Join(" ", errors);
+        if (_selectedType?.MacAddressCount > 0)
+        {
+            if (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress))
+                errors.Add("MAC1 адрес указан неверно.");
+            if (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress2))
+                errors.Add("MAC2 адрес указан неверно.");
+            if (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddressIlo))
+                errors.Add("MAC iLO адрес указан неверно.");
+        }
+        _validationMessage = errors.Count == 0 ? null : string.Join("\n", errors);
         return errors.Count == 0;
+    }
+
+    private static string DescribePhoneSyncTarget(PhoneSyncOperation operation,
+        IReadOnlyList<EquipmentPhoneLink> submittedPhones, IReadOnlyList<EquipmentPhoneLink> originalPhones)
+    {
+        if (operation.Kind != PhoneSyncKind.Xorcom)
+            return $"оборудование №{operation.Key}";
+        var link = int.TryParse(operation.Key, out var phoneId)
+            ? submittedPhones.Concat(originalPhones).FirstOrDefault(phone => phone.PhoneId == phoneId)
+            : null;
+        return string.IsNullOrWhiteSpace(link?.Description) ? $"номер, код {operation.Key}" : $"номер {link.Description}";
     }
 
     private async Task SaveAsync(bool closeAfterSave)
@@ -3111,6 +3214,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             _originalSnapshot = submitted;
             SetAccountingBaseline();
             var warnings = new List<string>();
+            var synchronizedTargets = new List<string>();
             var unknownSync = false;
             if (phonesModified && phoneIntent is null)
             {
@@ -3131,7 +3235,13 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                         attempt.Intent.Origin != EquipmentPhoneSyncOrigin.EquipmentSave || attempt.Intent.EquipmentId != model.Id)
                         throw new InvalidOperationException("Ответ АТС не соответствует исходной серверной попытке.");
                     var errors = attempt.Operations.Where(result => result.Phase != PhoneSyncPhase.Succeeded).ToList();
-                    warnings.AddRange(errors.Select(result => result.Error!));
+                    string Target(PhoneSyncOperation operation) => DescribePhoneSyncTarget(operation, submittedPhones, originalPhones);
+                    synchronizedTargets.AddRange(attempt.Operations.Where(result => result.Phase == PhoneSyncPhase.Succeeded)
+                        .Select(result => Target(result.Operation)));
+                    warnings.AddRange(errors.Select(result => $"{Target(result.Operation)} — " +
+                        (string.IsNullOrWhiteSpace(result.Error)
+                            ? result.IsUnknown ? "результат операции неизвестен." : "операция не выполнена."
+                            : result.Error)));
                     if (attempt.PlanningError is { } planningError)
                         warnings.Add(planningError + " Повторите планирование через «Применить».");
                     unknownSync = errors.Any(result => result.IsUnknown);
@@ -3179,9 +3289,16 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
                 await CloseAfterMainSaveAsync();
                 return;
             }
-            await LoadCurrentAsync(Id);
-            if (warnings.Count > 0 && !_disposed)
-                _warningMessage = "Основные данные и телефонные связи сохранены. " + string.Join(" ", warnings);
+            await LoadCurrentAsync(model.Id);
+            if (_disposed || Id != model.Id || CurrentUser?.Id != actor.Id)
+                return;
+            var synchronized = synchronizedTargets.Count == 0 ? null
+                : "Синхронизация выполнена: " + string.Join(", ", synchronizedTargets.Distinct()) + ".";
+            if (warnings.Count > 0)
+                _warningMessage = "Основные данные и телефонные связи сохранены.\n" +
+                    (synchronized is null ? string.Empty : synchronized + "\n") + string.Join("\n", warnings);
+            else if (phoneIntent is not null)
+                ShowStatus("Основные данные и телефонные связи сохранены. " + (synchronized ?? "Синхронизация с АТС выполнена."));
         }
         catch (OperationCanceledException) when (_disposed || !IsCurrentSave(model, version))
         {
@@ -3198,22 +3315,18 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             else
             {
                 await PersistDraftAsync();
-                _validationMessage = ErrorDetails(ex);
+                if (IsCurrentSave(model, version) && FindSqlException(ex) is null)
+                    _validationMessage = ErrorDetails(ex);
             }
         }
-        catch (Microsoft.Data.SqlClient.SqlException ex)
+        catch (Microsoft.Data.SqlClient.SqlException)
         {
             if (!IsCurrentSave(model, version))
                 return;
             if (writeCommitted)
-            {
-                _validationMessage = $"Оборудование сохранено, но последующее действие не выполнено. {ErrorDetails(ex)} Повторяйте только обновление данных.";
-            }
+                _warningMessage = "Оборудование сохранено, но последующее действие не выполнено. Повторяйте только обновление данных.";
             else
-            {
                 await PersistDraftAsync();
-                _validationMessage = $"Оборудование не сохранено. {ErrorDetails(ex)}";
-            }
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)
         {
@@ -3517,13 +3630,14 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     {
         if (_writeOffDate is null)
             return null;
-        if (!ShowWriteOffTime)
-            return _writeOffDate.Value.Date;
         var original = string.IsNullOrEmpty(_originalSnapshot) ? null : JsonNode.Parse(_originalSnapshot);
         if (original?["WriteOffDate"]?.Deserialize<DateTime>() == _writeOffDate &&
-            original?["WriteOffTime"]?.Deserialize<TimeSpan>() == _writeOffTime &&
+            (!ShowWriteOffTime || original?["WriteOffTime"]?.Deserialize<TimeSpan>() == _writeOffTime) &&
             original?["Equipment"]?[nameof(EquipmentEntity.WriteOffAtUtc)]?.Deserialize<DateTime>() is { } originalUtc)
             return originalUtc;
+
+        if (!ShowWriteOffTime)
+            return _writeOffDate.Value.Date;
 
         var milliseconds = await JS.InvokeAsync<long>(
             "clayGridTimeZone.localDateTimeToUtcMilliseconds", _pageCts.Token,
@@ -3830,7 +3944,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
         bool newCancellationRecord = false,
         Action<ComponentBase?, string>? acceptFreshCancellationState = null,
         Action? discardFreshCancellationState = null,
-        Func<EquipmentDraftState, string?, bool>? prepareCancellationEnvelope = null) where T : ComponentBase
+        Func<EquipmentDraftState, string?, bool>? prepareCancellationEnvelope = null,
+        Func<ComponentBase?, EquipmentChildPresence?>? resolveCommittedPresence = null) where T : ComponentBase
     {
         if (_activeEditorContext is null && _restoredEditorState is not null &&
             _activeEditor is { Kind: nameof(EquipmentSoftwareDialog) or nameof(EquipmentComputerDialog)
@@ -3944,6 +4059,10 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             {
                 DraftState = draftStateToRestore,
                 Cancellation = cancellation,
+                ResolveCommittedPresence = resolveCommittedPresence is null ? null : () =>
+                    ReferenceEquals(_activeEditorContext, editorContext) && IsCurrent(openingContext)
+                        ? BindChildPresence(resolveCommittedPresence(editorContext?.Component), openingContext)
+                        : null,
                 DraftChanged = async _ =>
                 {
                     if (ReferenceEquals(_activeEditorContext, editorContext) && IsCurrentCore(openingContext))

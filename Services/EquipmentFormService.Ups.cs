@@ -1,3 +1,4 @@
+using Clayzor.Lib.DALC;
 using System.Data;
 using System.Data.Common;
 using Clayzor.Lib.Entities;
@@ -52,7 +53,7 @@ public partial class EquipmentFormService
         {
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             await RequireUpsAccessAsync(connection, transaction, principal, employeeId, upsEquipmentId, serverEquipmentId, ct);
-            var proof = await connection.QuerySingleOrDefaultAsync<UpsWriteProof>(new CommandDefinition(command.Sql, command.Parameters,
+            var proof = await connection.QuerySingleOrDefaultWithSqlContextAsync<UpsWriteProof>(new CommandDefinition(command.Sql, command.Parameters,
                 transaction, commandType: CommandType.Text, cancellationToken: ct));
             var rejection = proof?.Status switch
             {
@@ -93,7 +94,7 @@ public partial class EquipmentFormService
         string? principal, int employeeId, int upsId, int serverId, CancellationToken ct)
     {
         var actor = await RequireUpsSourceAccessAsync(connection, transaction, principal, employeeId, serverId, ct);
-        var ups = await connection.QuerySingleOrDefaultAsync<Equipment>(new CommandDefinition(
+        var ups = await connection.QuerySingleOrDefaultWithSqlContextAsync<Equipment>(new CommandDefinition(
             SQLQueries.SELECT_ID_Оборудование, new { Id = upsId }, transaction, cancellationToken: ct));
         if (ups?.Id != upsId || ups.EquipmentTypeId != (int)ТипыОборудования.ИБП)
             throw new UpsWriteRejectedException("Выбранный ИБП недоступен или его тип изменился.");
@@ -106,12 +107,12 @@ public partial class EquipmentFormService
         var actor = await Employee.GetCurrentWithRolesAsync(connection, transaction, principal, ct);
         if (actor?.Id != employeeId || !actor.HasRole(Роли.Специалист_по_инвентаризации_оборудования))
             throw new UpsWriteRejectedException("Недостаточно прав для изменения подключений UPS.");
-        var server = await connection.QuerySingleOrDefaultAsync<Equipment>(new CommandDefinition(
+        var server = await connection.QuerySingleOrDefaultWithSqlContextAsync<Equipment>(new CommandDefinition(
             SQLQueries.SELECT_ID_Оборудование, new { Id = serverId }, transaction, cancellationToken: ct));
         if (server?.Id != serverId || server.EquipmentTypeId is not (> 0 and < 100) ||
             !actor.HasRole(Роли.Специалист_по_инвентаризации_оборудования, EmployeeRoleScope.PersonOrGlobal, server.OwnerId))
             throw new UpsWriteRejectedException("Недостаточно прав по владельцу сервера или его тип изменился.");
-        var type = await connection.QuerySingleOrDefaultAsync<EquipmentType>(new CommandDefinition(
+        var type = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentType>(new CommandDefinition(
             SQLQueries.SELECT_ТипОборудованияПоИдентификатору, new { Id = server.EquipmentTypeId.Value }, transaction,
             cancellationToken: ct));
         if (type is not { HasSimCharacteristics: 0 })
@@ -135,14 +136,14 @@ public partial class EquipmentFormService
             {
                 await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
                 await RequireUpsAccessAsync(connection, transaction, principal, employeeId, upsId, serverId, ct);
-                var servers = (await connection.QueryAsync<UpsServerLink>(new CommandDefinition(
+                var servers = (await connection.QueryWithSqlContextAsync<UpsServerLink>(new CommandDefinition(
                     SQLQueries.SELECT_ID_СервераПодключенияUPS, new { UpsEquipmentId = upsId }, transaction,
                     cancellationToken: ct))).ToList();
                 if (servers.Any(row => row.UpsEquipmentId != upsId || row.ServerEquipmentId <= 0) ||
                     servers.GroupBy(row => row.ServerEquipmentId).Any(group => group.Count() != 1) ||
                     servers.Count(row => row.ServerEquipmentId == serverId) != 1)
                     return null;
-                var tests = (await connection.QueryAsync<UpsTest>(new CommandDefinition(
+                var tests = (await connection.QueryWithSqlContextAsync<UpsTest>(new CommandDefinition(
                     SQLQueries.SELECT_ID_ТестыПодключенияUPS, new { UpsEquipmentId = upsId }, transaction,
                     cancellationToken: ct))).ToList();
                 if (tests.Any(row => row.UpsEquipmentId != upsId || row.Id <= 0) ||

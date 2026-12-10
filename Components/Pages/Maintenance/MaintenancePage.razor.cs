@@ -23,7 +23,6 @@ public partial class MaintenancePage : IAsyncDisposable
     private const string DefaultOrder = "ВыполнитьДо ASC, КодРегламентныхРабот ASC";
     private const string ConfirmationScope = "confirmation";
     private const string FilterScope = "InvMaintenanceFilter";
-    private const string CompletionKind = "maintenance.complete";
     private const string Question = "Подтвердите выполнение";
     private readonly CancellationTokenSource _lifetime = new();
     private readonly string _draftRoot = $"maintenance-{Guid.NewGuid():N}";
@@ -79,6 +78,7 @@ public partial class MaintenancePage : IAsyncDisposable
     private bool IsBusy => _busy || _readingFilter;
     private bool _canComplete;
     private bool _loadFailed;
+    private bool _completionReviewRequired;
     private bool _disposed;
     private TimeZoneInfo? _sourceTimeZone;
     private string? _message;
@@ -123,6 +123,7 @@ public partial class MaintenancePage : IAsyncDisposable
             {
                 _list = null;
                 _canComplete = false;
+                _loadFailed = true;
                 Report("Не удалось подтвердить текущего сотрудника.", Severity.Error);
                 return;
             }
@@ -166,6 +167,7 @@ public partial class MaintenancePage : IAsyncDisposable
                 Report("Список доступен для просмотра. Подтверждение выполнения недоступно.", Severity.Info);
             else
                 _message = null;
+            _completionReviewRequired = false;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception)
@@ -213,7 +215,7 @@ public partial class MaintenancePage : IAsyncDisposable
 
     private async Task ApplyPendingQueryAsync()
     {
-        if (IsBusy || _disposed || _closingDraft || _pendingQuery is null) return;
+        if (IsBusy || _disposed || _closingDraft || _completionReviewRequired || _pendingQuery is null) return;
 
         var ct = _lifetime.Token;
         _readingFilter = true;
@@ -280,16 +282,18 @@ public partial class MaintenancePage : IAsyncDisposable
         _busy = true;
         _message = null;
         var ct = _lifetime.Token;
+        var completionStarted = false;
         try
         {
             await registration.OpenScopeAsync(ConfirmationScope, ct);
             await registration.EnsureScopesCanBeAcceptedAsync([ConfirmationScope], ct);
             _pendingConfirmation = id;
-            await registration.SaveTypedScopeAsync(ConfirmationScope, JsonSerializer.Serialize(id), ct);
+            await SaveConfirmationStateAsync(registration, JsonSerializer.Serialize(id), ct);
             var parameters = new DialogParameters<ConfirmDialog>
             {
                 { dialog => dialog.Title, Question },
                 { dialog => dialog.Message, $"Подтвердите выполнение регламентной работы:\n{row.Name}" },
+                { dialog => dialog.ConfirmText, "Да" },
                 { dialog => dialog.CancelText, "Нет" },
             };
             var dialog = await Dialogs.ShowExAsync<ConfirmDialog>(Question, parameters,
@@ -303,10 +307,13 @@ public partial class MaintenancePage : IAsyncDisposable
             ct.ThrowIfCancellationRequested();
             var principal = await PrincipalAsync();
             ct.ThrowIfCancellationRequested();
+            // Снимок содержит только неотправленный вопрос. Он не должен пережить отправку команды.
+            await ClearPendingAsync(registration, ct);
+            ct.ThrowIfCancellationRequested();
+            completionStarted = true;
             await MaintenanceData.CompleteAsync(Db, principal, _registrationEmployee, id, ct);
 
-            _pendingConfirmation = null;
-            await FinishConfirmedAsync(registration, ct);
+            await FinishConfirmedAsync(ct);
         }
         catch (MaintenanceRejectedException e)
         {
@@ -315,7 +322,10 @@ public partial class MaintenancePage : IAsyncDisposable
         catch (Exception) when (!ct.IsCancellationRequested)
         {
             _loadFailed = true;
-            Report("Не удалось открыть или сохранить подтверждение. Перечитайте список.", Severity.Error);
+            _completionReviewRequired = completionStarted;
+            Report(completionStarted
+                ? "Не удалось подтвердить, записано ли выполнение. Перечитайте список перед повторным подтверждением."
+                : "Не удалось открыть или сохранить подтверждение. Запись не отправлена.", Severity.Error);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         finally
@@ -325,7 +335,7 @@ public partial class MaintenancePage : IAsyncDisposable
         }
     }
 
-    private async Task FinishConfirmedAsync(ClayDraftRegistration registration, CancellationToken ct)
+    private async Task FinishConfirmedAsync(CancellationToken ct)
     {
         try
         {
@@ -343,20 +353,19 @@ public partial class MaintenancePage : IAsyncDisposable
 
     private async Task ClearPendingAsync(ClayDraftRegistration registration, CancellationToken ct)
     {
-        await registration.SaveTypedScopeAsync(ConfirmationScope, "null", ct);
+        await SaveConfirmationStateAsync(registration, "null", ct);
         _pendingConfirmation = null;
     }
 
-    private static async Task<bool> UpdateMarkerAsync(Func<Task> update)
+    private static async Task SaveConfirmationStateAsync(ClayDraftRegistration registration, string state, CancellationToken ct)
     {
-        try { await update(); return true; }
-        catch (JSException) { return false; }
-        catch (InvalidOperationException) { return false; }
-        catch (OperationCanceledException) { return false; }
+        var revision = await registration.SaveTypedScopeAsync(ConfirmationScope, state, ct);
+        if (registration.IsEnabled && revision <= 0)
+            throw new InvalidOperationException("Состояние подтверждения не записано во временное хранилище.");
     }
 
     private bool CanConfirm(MaintenanceWork row) =>
-        !_disposed && !_closingDraft && !IsBusy && !_loadFailed && _canComplete && _registration is not null &&
+        !_disposed && !_closingDraft && !IsBusy && !_loadFailed && !_completionReviewRequired && _canComplete && _registration is not null &&
         row.IsApproved && (_pendingConfirmation is null || _pendingConfirmation == row.Id);
 
     private async Task<string?> PrincipalAsync()

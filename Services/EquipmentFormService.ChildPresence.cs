@@ -52,7 +52,7 @@ public partial class EquipmentFormService
             {
                 if (id <= 0)
                     return false;
-                var actualType = await connection.QuerySingleOrDefaultAsync<EquipmentType>(new CommandDefinition(
+                var actualType = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentType>(new CommandDefinition(
                     SQLQueries.SELECT_ОборудованиеТипДляДочернихЗаписей, new { EquipmentId = equipmentId }, cancellationToken: ct));
                 return actualType is { HasComputerCharacteristics: > 0 } &&
                     await HasChildPresenceRowAsync(connection, SoftwarePresenceRow, new { EquipmentId = equipmentId, Id = id }, ct);
@@ -67,7 +67,7 @@ public partial class EquipmentFormService
                 var actor = await Employee.GetCurrentWithRolesAsync(connection, null, login, ct);
                 if (actor?.Id != employeeId)
                     return null;
-                var ownerId = await connection.QuerySingleOrDefaultAsync<int?>(new CommandDefinition(
+                var ownerId = await connection.QuerySingleOrDefaultWithSqlContextAsync<int?>(new CommandDefinition(
                     AccountingPresenceOwner, new { EquipmentId = equipmentId, Id = id }, cancellationToken: ct));
                 if (ownerId is not > 0 || !HasAccountingRole(actor, ownerId.Value))
                     return null;
@@ -124,5 +124,5 @@ public partial class EquipmentFormService
 
     private static async Task<bool> HasChildPresenceRowAsync(DbConnection connection, string query, object parameters,
         CancellationToken ct) =>
-        await connection.QuerySingleOrDefaultAsync<int>(new CommandDefinition(query, parameters, cancellationToken: ct)) == 1;
+        await connection.QuerySingleOrDefaultWithSqlContextAsync<int>(new CommandDefinition(query, parameters, cancellationToken: ct)) == 1;
 }

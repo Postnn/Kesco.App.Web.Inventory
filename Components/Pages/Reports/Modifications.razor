@@ -12,21 +12,34 @@
     <ClayCheckList TKey="int" Label="Таблицы" Items="_options" @bind-Selected="_selected" />
     <ClaySelect TItem="Employee" TValue="int?" DataSource="Employees" Options="EmployeeOptions" ValueSelector="@(item => item.Id)"
                 TextSelector="@(item => item.Name)" @bind-Value="_employeeId" />
-    <div><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!_ready || _busy)" OnClick="GenerateAsync">Сформировать</MudButton></div>
+    <div><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!_ready || _busy || _loading)" OnClick="GenerateAsync">Сформировать</MudButton></div>
 </div>
 @if (_busy || _loading) { <MudProgressLinear Class="my-2" Indeterminate="true" /> }
-@if (_message is not null) { <MudAlert Severity="Severity.Info" Class="my-2">@_message</MudAlert> }
+@if (_message is not null)
+{
+    <MudAlert Severity="@_messageSeverity" Class="my-2">
+        @_message
+        @if (_canReloadCatalog)
+        {
+            <MudButton Disabled="@(_loading || _busy)" OnClick="LoadCatalogAsync">Перечитать разделы</MudButton>
+        }
+    </MudAlert>
+}
 @if (_ready && _options.Count == 0)
 {
     <MudText Class="mt-2">Нет доступных разделов отчёта.</MudText>
 }
-@if (FiltersChanged)
+@if (FiltersChanged || _previousResult)
 {
-    <MudAlert Severity="Severity.Info" Class="my-2">Отчёт показан для предыдущих параметров.</MudAlert>
+    <MudAlert Severity="Severity.Info" Class="my-2">
+        @(FiltersChanged ? "Отчёт показан для предыдущих параметров." : "Показан предыдущий результат отчёта.")
+    </MudAlert>
 }
-@if (_sections.Any(section => section.Error is not null))
+@if (HasSectionErrors)
 {
-    <MudAlert Severity="Severity.Warning" Class="my-2">Отчёт сформирован частично.</MudAlert>
+    <MudAlert Severity="@(AllSectionsFailed ? Severity.Error : Severity.Warning)" Class="my-2">
+        @(AllSectionsFailed ? "Не удалось получить данные ни одного выбранного раздела." : "Отчёт сформирован частично.")
+    </MudAlert>
 }
 
 @foreach (var section in _sections)
@@ -35,7 +48,17 @@
         <MudText Typo="Typo.h6" HtmlTag="h2">@section.Definition.Name</MudText>
         @if (section.Error is not null)
         {
-            <MudAlert Severity="Severity.Warning">@section.Error</MudAlert>
+            <MudAlert Severity="Severity.Warning">
+                @section.Error
+                @if (section.Result is not null)
+                {
+                    <span> Показана ранее загруженная страница.</span>
+                }
+                @if (section.FailedPage is int retryPage)
+                {
+                    <MudButton Disabled="@(_loading || _busy)" OnClick="@(() => ReadPageAsync(section, retryPage))">Повторить чтение раздела</MudButton>
+                }
+            </MudAlert>
         }
         @if (section.Result is { } result)
         {

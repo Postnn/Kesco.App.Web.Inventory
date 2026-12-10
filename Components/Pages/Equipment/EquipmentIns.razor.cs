@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 using EquipmentEntity = Clayzor.Lib.Entities.Inventory.Equipment;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
@@ -456,11 +458,16 @@ public partial class EquipmentIns : IAsyncDisposable
 
     private void OnMacChanged(string? value, int index)
     {
-        var normalized = global::Clayzor.Lib.Entities.Inventory.Equipment.NormalizeMacAddress(value);
+        var normalized = IsMalformedMac(value)
+            ? value
+            : global::Clayzor.Lib.Entities.Inventory.Equipment.NormalizeMacAddress(value);
         if (index == 1) _model.MacAddress = normalized;
         if (index == 2) _model.MacAddress2 = normalized;
         if (index == 3) _model.MacAddressIlo = normalized;
     }
+
+    private static bool IsMalformedMac(string? value) =>
+        !global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(value);
 
     private void ClearHiddenFeatures()
     {
@@ -509,21 +516,21 @@ public partial class EquipmentIns : IAsyncDisposable
     {
         var errors = new List<string>();
         if (_receiptDate is null || _receiptTime is null) errors.Add("Укажите дату и время поступления.");
-        if (_model.EquipmentTypeId is null) errors.Add("Укажите тип оборудования.");
-        if (_model.ModelId is null) errors.Add("Укажите модель оборудования.");
+        if (_model.EquipmentTypeId is null) errors.Add("Необходимо указать тип оборудования!");
+        if (_model.ModelId is null) errors.Add("Необходимо указать модель оборудования!");
         if (_selectedType?.IsSerialNumberRequired > 0 && string.IsNullOrWhiteSpace(_model.SerialNumber))
-            errors.Add("Укажите серийный номер.");
-        if (_model.OwnerId is null) errors.Add("Укажите владельца оборудования.");
-        if (_model.LocationId is null) errors.Add("Укажите расположение оборудования.");
+            errors.Add("Необходимо указать серийный номер!");
+        if (_model.OwnerId is null) errors.Add("Необходимо указать владельца оборудования!");
+        if (_model.LocationId is null) errors.Add("Необходимо указать где будет располагаться оборудование!");
         if (_model.LocationId == OnHandsLocationId && _model.EmployeeId is null)
-            errors.Add("Для расположения «На руках» укажите ответственного сотрудника.");
-        if (!global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress) ||
-            !global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddress2) ||
-            !global::Clayzor.Lib.Entities.Inventory.Equipment.IsValidMacAddress(_model.MacAddressIlo))
-            errors.Add("MAC-адрес должен содержать 12 шестнадцатеричных символов.");
+            errors.Add("Оборудование не может располагаться на руках, т.к. оно ещё не выдано сотруднику!");
+        if (IsMalformedMac(_model.MacAddress)) errors.Add("MAC1 адрес указан неверно.");
+        if (IsMalformedMac(_model.MacAddress2)) errors.Add("MAC2 адрес указан неверно.");
+        if (IsMalformedMac(_model.MacAddressIlo)) errors.Add("MAC iLO адрес указан неверно.");
         if (_model.IsAccounting && !_accountingAvailable)
             errors.Add("Бухгалтерский учёт недоступен для выбранного владельца.");
-        _validationMessage = errors.Count == 0 ? null : string.Join(" ", errors);
+        _validationMessage = errors.Count == 0 ? null
+            : string.Join("\n", errors.Append("Запись не может быть сохранена."));
         return errors.Count == 0;
     }
 
@@ -567,12 +574,17 @@ public partial class EquipmentIns : IAsyncDisposable
             if (_form is not null)
             {
                 await _form.ValidateAsync();
-                if (!IsCurrent(version) || !_form.IsValid)
+                if (!IsCurrent(version))
                     return;
             }
-            if (!await VerifyCreationRawReadyAsync(registration, version, _pageCts.Token)) return;
             if (!ValidateBusinessRules())
                 return;
+            if (_form?.IsValid == false)
+            {
+                _validationMessage = "Запись не может быть сохранена. Проверьте формат введённых данных.";
+                return;
+            }
+            if (!await VerifyCreationRawReadyAsync(registration, version, _pageCts.Token)) return;
             _model.ReceivedAtUtc = await ConvertReceiptTimeToUtcAsync();
             if (!IsCurrent(version))
                 return;
@@ -581,58 +593,58 @@ public partial class EquipmentIns : IAsyncDisposable
                 return;
             if (!await ReadCreationServerStateAsync(actor, principal, version, _pageCts.Token))
                 return;
-            _creationSentSnapshot = Snapshot();
-            var id = await Service.CreateAsync(_model, principal, actor.Id, _pageCts.Token);
+            var submittedScope = await registration.ReadEditorScopeAsync(CreationScope, _pageCts.Token);
+            if (!IsCurrentCreationInput(registration, version)) return;
+            var submitted = _creationSentSnapshot = Snapshot();
+            // The domain insert assigns Id to its argument. Its server result must not alter
+            // the live editor before comparing user input against the submitted snapshot.
+            var request = JsonSerializer.Deserialize<EquipmentEntity>(JsonSerializer.Serialize(_model))!;
+            var id = await Service.CreateAsync(request, principal, actor.Id, _pageCts.Token);
             if (!IsCurrent(version))
                 return;
             if (id <= 0)
-                throw new InvalidOperationException("База данных не вернула идентификатор созданного оборудования.");
+                throw new InvalidOperationException(EquipmentEntity.MissingCreationIdMessage);
 
             _creationResult = new CreationReceipt(id);
             _createdEquipmentId = id;
             _createdEditUrl = editFormUrl is null ? null : BuildEditUrl(editFormUrl, id);
-            var laterInput = _creationSentSnapshot is { } submitted && Snapshot() != submitted;
-            if (laterInput)
+            async Task<bool> PreserveLateInputAsync(bool hasRaw)
             {
-                _creationLateEditorPayload = BuildEditorDraft(_model, _originalSnapshot);
+                var hasTyped = Snapshot() != submitted;
+                if (!hasTyped && !hasRaw) return false;
+
                 _retainedCreationInput = true;
-            }
-            else
-            {
-                _model.Id = id;
-                _originalSnapshot = Snapshot();
-            }
-            await FinishCreationAsync(registration, _pageCts.Token);
-            if (!IsCurrentCreationInput(registration, version)) return;
-            var scope = await registration.ReadEditorScopeAsync(CreationScope, _pageCts.Token);
-            if (!IsCurrentCreationInput(registration, version)) return;
-            if (laterInput || scope.HasRaw)
-            {
-                _retainedCreationInput = laterInput || scope.HasRaw;
-                _validationMessage = $"Оборудование №{id} создано. Более поздний ввод сохранён.";
-                return;
-            }
-            var beforeExit = Snapshot();
-            await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
-            if (!IsCurrent(version))
-                return;
-            if (Snapshot() != beforeExit)
-            {
-                _retainedCreationInput = true;
-                var later = JsonSerializer.Deserialize<EquipmentEntity>(JsonSerializer.Serialize(_model))!;
-                later.Id = 0;
-                _creationLateEditorPayload = BuildEditorDraft(later, _freshOriginal ?? _originalSnapshot);
+                if (hasTyped)
+                    _creationLateEditorPayload = BuildEditorDraft(_model, _originalSnapshot);
                 await FinishCreationAsync(registration, _pageCts.Token);
-                if (IsCurrent(version)) _validationMessage = $"Оборудование №{id} создано. Более поздний ввод сохранён.";
-                return;
+                if (IsCurrentCreationInput(registration, version))
+                    _validationMessage = $"Оборудование №{id} создано. Более поздний ввод сохранён.";
+                return true;
             }
+
+            var scope = await registration.ReadEditorScopeAsync(CreationScope, submittedScope.Revision, _pageCts.Token);
+            if (!IsCurrentCreationInput(registration, version) || await PreserveLateInputAsync(scope.HasRaw)) return;
+            await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
+            if (!IsCurrentCreationInput(registration, version)) return;
+            scope = await registration.ReadEditorScopeAsync(CreationScope, submittedScope.Revision, _pageCts.Token);
+            if (!IsCurrentCreationInput(registration, version) || await PreserveLateInputAsync(scope.HasRaw)) return;
+
+            _model.Id = id;
+            _originalSnapshot = Snapshot();
             await CloseCreationDraftAsync(registration, scope.Revision,
                 closeAfterSave ? CloseAsync : () => NavigateToCreatedAsync(_createdEditUrl!), _pageCts.Token);
         }
         catch (OperationCanceledException) when (!IsCurrent(version)) { }
+        catch (Exception error) when (IsCurrent(version) && _creationResult is null &&
+            error.GetBaseException() is Microsoft.Data.SqlClient.SqlException)
+        {
+            // DbManager already supplied the original SQL details to ClayErrorBar.
+            if (error is EquipmentCreationRejectedException)
+                _creationUncertain = false;
+        }
         catch (EquipmentCreationRejectedException error) when (IsCurrent(version) && _creationResult is null)
         {
-                _creationUncertain = false;
+            _creationUncertain = false;
             _validationMessage = error.Message;
         }
         catch (Exception error) when (IsCurrent(version))
@@ -746,10 +758,10 @@ public partial class EquipmentIns : IAsyncDisposable
 
     private async Task<bool> ConfirmAsync(string message)
     {
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>(
+        var dialog = await DialogService.ShowExAsync<ConfirmDialog>(
             "Подтверждение",
             new DialogParameters<ConfirmDialog> { { component => component.Message, message } },
-            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+            new DialogOptionsEx { CloseButton = true, MaxWidth = MaxWidth.Small, DragMode = MudDialogDragMode.Simple });
         var result = await dialog.Result;
         return result is { Canceled: false };
     }

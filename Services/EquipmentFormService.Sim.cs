@@ -1,3 +1,4 @@
+using Clayzor.Lib.DALC;
 using System.Data;
 using System.Data.Common;
 using Clayzor.Lib.Entities;
@@ -28,7 +29,7 @@ public partial class EquipmentFormService
         return RunSimWriteAsync(submitted.EquipmentId, submitted.EquipmentId, employeeId, validation,
             async (connection, transaction, token) =>
             {
-                var duplicates = (await connection.QueryAsync<int>(new CommandDefinition(SQLQueries.SELECT_АктивныеДубликатыSIM,
+                var duplicates = (await connection.QueryWithSqlContextAsync<int>(new CommandDefinition(SQLQueries.SELECT_АктивныеДубликатыSIM,
                     new { submitted.EquipmentId, submitted.PhoneNumber }, transaction, cancellationToken: token))).ToArray();
                 if (duplicateEquipmentId is int duplicateId)
                 {
@@ -94,14 +95,14 @@ public partial class EquipmentFormService
         return await _db.RunDbAsync(async connection =>
         {
             await RequireSimAccessAsync(connection, null, principal, employeeId, equipmentId, ct);
-            var phone = await connection.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
+            var phone = await connection.QuerySingleOrDefaultWithSqlContextAsync<string>(new CommandDefinition(
                 SQLQueries.SELECT_SimPhoneForServiceReset, new { EquipmentId = equipmentId }, cancellationToken: ct));
             if (string.IsNullOrEmpty(phone) || !string.Equals(phone, openingPhone, StringComparison.Ordinal))
                 return null;
             if (serviceId == 0)
-                return new EquipmentSimService { EquipmentId = equipmentId, PhoneNumber = phone };
+                return new EquipmentSimService { EquipmentId = equipmentId, PhoneNumber = phone, DateFrom = businessDay.Date };
 
-            var rows = await connection.QueryAsync<EquipmentSimService>(new CommandDefinition(
+            var rows = await connection.QueryWithSqlContextAsync<EquipmentSimService>(new CommandDefinition(
                 SQLQueries.SELECT_SIMКартыДопУслугиСотОператора_КодОборудования,
                 new { EquipmentId = equipmentId, ShowHistory = 1, ShowRequired = 1, BusinessToday = businessDay.Date },
                 cancellationToken: ct));
@@ -120,38 +121,31 @@ public partial class EquipmentFormService
         {
             return await _db.RunDbAsync<(EquipmentSimCard Snapshot, int CustomerType)?>(async connection =>
             {
-                try
+                await RequireSimAccessAsync(connection, null, principal, employeeId, equipmentId, ct);
+                if (!expectedExisting)
                 {
-                    await RequireSimAccessAsync(connection, null, principal, employeeId, equipmentId, ct);
-                    if (!expectedExisting)
-                    {
-                        var occupied = await HasChildPresenceRowAsync(connection,
-                            EquipmentChildPresenceQueries.SimPresenceRow, new { EquipmentId = equipmentId }, ct);
-                        if (occupied)
-                            throw new EquipmentSimWriteRejectedException("Для этого оборудования уже создана запись SIM. Закройте диалог и обновите карточку.");
-                        return (new EquipmentSimCard { EquipmentId = equipmentId }, 0);
-                    }
-
-                    var row = await EquipmentSimCard.ReadEditorSnapshotAsync(connection, equipmentId, ct);
-                    if (row?.EquipmentId != equipmentId || string.IsNullOrEmpty(row.EditorVersion))
-                        throw new EquipmentSimWriteRejectedException("Сохранённая запись SIM недоступна. Закройте диалог и обновите карточку.");
-
-                    var customerType = 0;
-                    if (row.ContractId is int contractId)
-                    {
-                        var contract = await connection.QuerySingleOrDefaultAsync<MobileContractLookup>(new CommandDefinition(
-                            _db.FormatDistributedQuery(SQLQueries.SELECT_ДоговорМобильнойСвязиПоИдентификатору),
-                            new { Id = contractId }, cancellationToken: ct));
-                        if (contract?.Id != contractId)
-                            throw new EquipmentSimWriteRejectedException("Договор сохранённой SIM недоступен. Проверьте договор и повторите загрузку.");
-                        customerType = contract.CustomerType;
-                    }
-                    return (row, customerType);
+                    var occupied = await HasChildPresenceRowAsync(connection,
+                        EquipmentChildPresenceQueries.SimPresenceRow, new { EquipmentId = equipmentId }, ct);
+                    if (occupied)
+                        throw new EquipmentSimWriteRejectedException("Для этого оборудования уже создана запись SIM. Закройте диалог и обновите карточку.");
+                    return (new EquipmentSimCard { EquipmentId = equipmentId }, 0);
                 }
-                catch (DbException)
+
+                var row = await EquipmentSimCard.ReadEditorSnapshotAsync(connection, equipmentId, ct);
+                if (row?.EquipmentId != equipmentId || string.IsNullOrEmpty(row.EditorVersion))
+                    throw new EquipmentSimWriteRejectedException("Сохранённая запись SIM недоступна. Закройте диалог и обновите карточку.");
+
+                var customerType = 0;
+                if (row.ContractId is int contractId)
                 {
-                    throw new EquipmentSimStorageException(false);
+                    var contract = await connection.QuerySingleOrDefaultWithSqlContextAsync<MobileContractLookup>(new CommandDefinition(
+                        _db.FormatDistributedQuery(SQLQueries.SELECT_ДоговорМобильнойСвязиПоИдентификатору),
+                        new { Id = contractId }, cancellationToken: ct));
+                    if (contract?.Id != contractId)
+                        throw new EquipmentSimWriteRejectedException("Договор сохранённой SIM недоступен. Проверьте договор и повторите загрузку.");
+                    customerType = contract.CustomerType;
                 }
+                return (row, customerType);
             });
         }
         catch (DbException)
@@ -173,7 +167,7 @@ public partial class EquipmentFormService
     private static async Task RequireSimEquipmentTypeAsync(DbConnection connection, DbTransaction? transaction,
         int equipmentId, CancellationToken ct)
     {
-        var type = await connection.QuerySingleOrDefaultAsync<EquipmentType>(new CommandDefinition(
+        var type = await connection.QuerySingleOrDefaultWithSqlContextAsync<EquipmentType>(new CommandDefinition(
             SQLQueries.SELECT_ОборудованиеТипДляДочернихЗаписей, new { EquipmentId = equipmentId }, transaction,
             cancellationToken: ct));
         if (type is not { HasSimCharacteristics: > 0 })

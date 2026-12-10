@@ -12,12 +12,14 @@
 {
     <MudProgressLinear Indeterminate="true" />
 }
-else if (_error is not null)
+@if (_error is not null)
 {
     <MudAlert Severity="Severity.Error">@_error</MudAlert>
-    <MudButton OnClick="LoadTypesAsync" Color="Color.Primary">Повторить загрузку</MudButton>
+    <MudButton OnClick="RetryTypesAsync" Color="Color.Primary" Disabled="@_loading">
+        @(_failedTypesQuery is null ? "Повторить загрузку" : "Повторить запрос")
+    </MudButton>
 }
-else
+@if (_typesLoaded)
 {
     <MudGrid Spacing="2" Class="type-equipment-layout">
         <MudItem xs="12" md="6" lg="4" xl="3" Class="type-equipment-types-column" Style="min-width:0">

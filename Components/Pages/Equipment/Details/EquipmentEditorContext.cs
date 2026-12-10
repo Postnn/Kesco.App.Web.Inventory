@@ -1,3 +1,4 @@
+using Clayzor.Lib.Web.Controls.Components.Presence;
 using Clayzor.Lib.Web.Controls.Services;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment.Details;
@@ -71,6 +72,7 @@ public sealed class EquipmentEditorContext
 
     internal Microsoft.AspNetCore.Components.ComponentBase? Component { get; set; }
     internal EquipmentEditorCancellation? Cancellation { get; init; }
+    internal Func<ClayPresenceTarget?>? ResolveCommittedPresence { get; init; }
     internal bool CancellationAccepted { get; set; }
 
     /// <summary>Запрещает дальнейшие команды и отложенные уведомления закрытого редактора.</summary>

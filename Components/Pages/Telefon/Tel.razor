@@ -67,7 +67,10 @@
         }
         @if (_loadError is not null)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">@_loadError</MudAlert>
+            <MudAlert Severity="Severity.Error" Class="mb-2">
+                @_loadError
+                <ClayInlineErrorDetails Text="@_loadErrorDetails" />
+            </MudAlert>
             <ClayToolbarButton Options="_retryOptions" Disabled="@_loading" OnClick="RetryLoadAsync" />
         }
         else if (_notFound)
@@ -76,6 +79,7 @@
         }
         else if (_model is not null)
         {
+            var phoneFieldIssues = ReadPhoneFieldIssues();
             @if (GetPresenceTarget() is { } presenceTarget)
             {
                 <ClayPresencePanel Target="presenceTarget" />
@@ -86,11 +90,19 @@
             }
             @if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
-                <MudAlert Severity="Severity.Error" Class="mb-2">@_validationMessage</MudAlert>
+                <div data-tel-validation-summary tabindex="-1">
+                    <MudAlert Severity="Severity.Error" Class="mb-2">
+                        @_validationMessage
+                    </MudAlert>
+                </div>
             }
             @if (!string.IsNullOrWhiteSpace(_warningMessage))
             {
                 <MudAlert Severity="Severity.Warning" Class="mb-2">@_warningMessage</MudAlert>
+            }
+            @if (!string.IsNullOrWhiteSpace(_informationMessage))
+            {
+                <MudAlert Severity="Severity.Info" Class="mb-2">@_informationMessage</MudAlert>
             }
             <MudForm @ref="_form">
                 <ClayEditorFocusScope @key="(Id, CopyId)" Label="Поля телефонного номера" Ready="@TelFocusReady" AdvanceOnEnter="true">
@@ -99,11 +111,12 @@
                         <div>
                             <ClayFieldChange Changed="@(_canEdit && _model.Number != _originalPhone.Number)" RawBaseline="@(_canEdit ? _originalPhone.Number ?? string.Empty : null)">
                                 <ClayTextBox Value="@_model.Number" ValueChanged="OnNumberChanged" Options="_numberOptions" />
+                                @PhoneFieldNotices(phoneFieldIssues, "Number")
+                                @if (!string.IsNullOrWhiteSpace(_model.FullNumber))
+                                {
+                                    <div class="phone-form-meta phone-form-full-number">Полный номер: @_model.FullNumber</div>
+                                }
                             </ClayFieldChange>
-                            @if (!string.IsNullOrWhiteSpace(_model.FullNumber))
-                            {
-                                <div class="phone-form-meta">Полный номер: @_model.FullNumber</div>
-                            }
                         </div>
                         <ClayFieldChange Changed="@(_canEdit && _model.StationId != _originalPhone.StationId)" WatchLookupRaw="@(_canEdit)">
                             <ClaySelect TItem="PhoneStationLookup" TValue="int?" DataSource="StationSource"
@@ -111,6 +124,7 @@
                                         Value="_model.StationId" ValueChanged="OnStationIdChanged"
                                         SelectedItem="_selectedStation" SelectedItemChanged="OnStationChangedAsync"
                                         ViewItem="StationViewItem" Options="_stationOptions" />
+                            @PhoneFieldNotices(phoneFieldIssues, "StationId")
                         </ClayFieldChange>
                     </div>
                     <div class="phone-form-pair">
@@ -119,6 +133,7 @@
                                         ValueSelector="@(item => (int?)item.Id)" TextSelector="@(item => item.Name)"
                                         Value="_model.PhoneTypeId" ValueChanged="OnTypeIdChanged"
                                         SelectedItem="_selectedType" SelectedItemChanged="OnTypeChangedAsync" Options="_typeOptions" />
+                            @PhoneFieldNotices(phoneFieldIssues, "PhoneTypeId")
                         </ClayFieldChange>
                         @if (_availability.Port.IsVisible)
                         {
@@ -127,18 +142,20 @@
                                     <ClayDropDownList TItem="PhoneStringOption" TValue="string" Items="_portOptions"
                                                       ValueSelector="@(item => item.Value)" TextSelector="@(item => item.Value)"
                                                       @bind-Value="_model.AtsPort" Options="_portSelectOptions" />
+                                    @PhoneFieldNotices(phoneFieldIssues, "AtsPort")
                                 </ClayFieldChange>
-                                @FieldWarning(_availability.Port)
+                                @FieldWarning(_availability.Port, "Поле «Порт АТС» не может содержать значение для выбранного типа телефонного номера / телефонной станции", "Поле доступно только если для указанной телефонной станции существуют порты для указанного типа телефонного номера")
                             </div>
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
                     <div class="phone-form-pair">
                         <ClayFieldChange Changed="@(_canEdit && _model.QuickCall != _originalPhone.QuickCall)" RawBaseline="@(_canEdit ? _originalPhone.QuickCall ?? string.Empty : null)">
                             <ClayTextBox @bind-Value="_model.QuickCall" Options="_quickCallOptions" />
+                            @PhoneFieldNotices(phoneFieldIssues, "QuickCall")
                         </ClayFieldChange>
                         @if (_availability.PickupGroup.IsVisible)
                         {
@@ -147,13 +164,14 @@
                                     <ClayDropDownList TItem="PhoneStringOption" TValue="string" Items="_pickupOptions"
                                                       ValueSelector="@(item => item.Value)" TextSelector="@(item => item.Value)"
                                                       @bind-Value="_model.PickupGroup" Options="_pickupSelectOptions" />
+                                    @PhoneFieldNotices(phoneFieldIssues, "PickupGroup")
                                 </ClayFieldChange>
-                                @FieldWarning(_availability.PickupGroup)
+                                @FieldWarning(_availability.PickupGroup, "Поле «Группа перехвата» не может содержать значение для выбранной телефонной станции", "Поле доступно только если выбрана телефонная станция, которая поддерживает группы перехвата")
                             </div>
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
                     <div class="phone-form-pair">
@@ -162,15 +180,16 @@
                             <div>
                                 <ClayFieldChange Changed="@(_canEdit && _availability.AutoDial.IsEditable && _model.AutoDialNumber != _originalPhone.AutoDialNumber)" RawBaseline="@(_canEdit ? _originalPhone.AutoDialNumber ?? string.Empty : null)">
                                     <ClayTextBox @bind-Value="_model.AutoDialNumber" Options="_autoDialOptions" />
+                                    @PhoneFieldNotices(phoneFieldIssues, "AutoDialNumber")
                                 </ClayFieldChange>
-                                @FieldWarning(_availability.AutoDial)
+                                @FieldWarning(_availability.AutoDial, "Поле «Номер автонабора» не может содержать значение для выбранного типа телефонного номера / телефонной станции", "Поле доступно только если выбран тип номера «Аналоговый» и указана телефонная станция, которая поддерживает автонабор номера")
                             </div>
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
-                        <span></span>
+                        <span class="phone-form-placeholder" aria-hidden="true"></span>
                     </div>
                     @if (_availability.ParallelCalls.IsVisible)
                     {
@@ -207,7 +226,8 @@
                                     <ClayTextBox @bind-Value="_parallelQuickNumber" Options="_parallelQuickOptions" />
                                     <ClayButton Icon="@Icons.Material.Filled.Add" Text="Добавить" Disabled="@(!_availability.ParallelCalls.IsEditable || !_canEdit)" OnClick="AddParallelQuick" />
                                 </div>
-                                @FieldWarning(_availability.ParallelCalls)
+                                @FieldWarning(_availability.ParallelCalls, "Поле «Параллельные вызовы» не может содержать значение, т.к. не указана станция, поддерживающая параллельные вызовы")
+                                @PhoneFieldNotices(phoneFieldIssues, "ParallelCalls")
                             </div>
                             </ClayField>
                         </section>
@@ -219,6 +239,7 @@
                                         Value="_model.EmployeeId" ValueChanged="OnEmployeeIdChanged"
                                         SelectedItem="_selectedEmployee" SelectedItemChanged="OnEmployeeChangedAsync"
                                         ViewItem="EmployeeViewItem" Options="_employeeOptions" />
+                            @PhoneFieldNotices(phoneFieldIssues, "EmployeeId")
                         </ClayFieldChange>
                         @if (_availability.DrivenBy.IsVisible)
                         {
@@ -230,16 +251,16 @@
                                                 SelectedItem="_selectedDrivenBy" SelectedItemChanged="OnDrivenByChanged"
                                                 ViewItem="PhoneViewItem" Options="_drivenOptions" />
                                 </ClayFieldChange>
-                                @FieldWarning(_availability.DrivenBy)
+                                @FieldWarning(_availability.DrivenBy, "Поле «Ведомый от» не может содержать значение для выбранного типа телефонного номера / телефонной станции", "Поле доступно только если выбран тип номера «Цифровой», «Аналоговый», «ISDN» или «DECT» и указана телефонная станция, которая поддерживает ведомые номера")
                             </div>
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
                     <div class="phone-form-pair">
-                        <span></span>
+                        <span class="phone-form-placeholder" aria-hidden="true"></span>
                         @if (_availability.DisplayedFrom.IsVisible)
                         {
                             <div>
@@ -250,12 +271,12 @@
                                                 SelectedItem="_selectedDisplayedFrom" SelectedItemChanged="OnDisplayedFromChanged"
                                                 ViewItem="PhoneViewItem" Options="_displayedOptions" />
                                 </ClayFieldChange>
-                                @FieldWarning(_availability.DisplayedFrom)
+                                @FieldWarning(_availability.DisplayedFrom, "Поле «Отображаемый от» не может содержать значение для выбранного типа телефонного номера / телефонной станции", "Поле доступно только если выбран тип номера «IP», «Цифровой», «Аналоговый», «ISDN» или «DECT» и указана телефонная станция, которая поддерживает отображаемые номера")
                             </div>
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
                     <div class="phone-form-pair">
@@ -263,6 +284,7 @@
                             <ClaySelect TItem="PersonLookup" TValue="int?" DataSource="CustomerSource"
                                         ValueSelector="@(item => (int?)item.Id)" TextSelector="@(item => item.Name)"
                                         Value="_model.CustomerId" ValueChanged="OnCustomerChanged" Options="_customerOptions" />
+                            @PhoneFieldNotices(phoneFieldIssues, "CustomerId")
                         </ClayFieldChange>
                         @if (_availability.Socket.IsVisible)
                         {
@@ -271,25 +293,28 @@
                                     <ClaySelect @key="_socketSelectVersion" TItem="PhoneSocketLookup" TValue="int?" DataSource="SocketSource"
                                                 ValueSelector="@(item => (int?)item.Id)" TextSelector="@(item => item.Name)"
                                                 Value="_model.SocketId" ValueChanged="OnSocketChanged" Options="_socketOptions" />
+                                    @PhoneFieldNotices(phoneFieldIssues, "SocketId")
                                 </ClayFieldChange>
-                                @FieldWarning(_availability.Socket)
+                                @FieldWarning(_availability.Socket, "Поле «Розетка» не может содержать значение для выбранного типа телефонного номера", "Поле доступно только если выбран тип номера «Цифровой» или «Аналоговый»")
                             </div>
                         }
                         else
                         {
-                            <span></span>
+                            <span class="phone-form-placeholder" aria-hidden="true"></span>
                         }
                     </div>
 
                     <div class="phone-form-single">
                         <ClayFieldChange Changed="@(_canEdit && _model.Connected != _originalPhone.Connected)" RawBaseline="@(_canEdit ? _originalPhone.Connected ?? string.Empty : null)">
                             <ClayTextBox Value="@_model.Connected" ValueChanged="OnConnectedChanged" Options="_connectedOptions" />
+                            @PhoneFieldNotices(phoneFieldIssues, "Connected")
                         </ClayFieldChange>
                     </div>
                     <div class="phone-form-single">
                         <div class="phone-form-with-action">
                             <ClayFieldChange Changed="@(_canEdit && _model.AtsDescription != _originalPhone.AtsDescription)" RawBaseline="@(_canEdit ? _originalPhone.AtsDescription ?? string.Empty : null)">
                                 <ClayTextBox Value="@_model.AtsDescription" ValueChanged="OnAtsDescriptionChanged" Options="_atsDescriptionOptions" />
+                                @PhoneFieldNotices(phoneFieldIssues, "AtsDescription")
                             </ClayFieldChange>
                             <ClayButton Icon="@Icons.Material.Filled.AutoFixHigh" Text="Заполнить по сотруднику"
                                         Disabled="@(!_canEdit || _model.EmployeeId is null)" OnClick="FillAtsDescriptionAsync" />
@@ -307,7 +332,7 @@
                                 <a href="@PhoneUrl(_defaultEmployeePhone.Value.Id)"
                                    @onclick="@(() => OpenPhoneCardAsync(_defaultEmployeePhone.Value.Id))" @onclick:preventDefault>Текущий основной номер: @_defaultEmployeePhone.Value.Number</a>
                             }
-                            @FieldWarning(_availability.DefaultPhone)
+                            @FieldWarning(_availability.DefaultPhone, "Признак телефонного номера по-умолчанию не может быть установлен если не указан сотрудник")
                         </div>
                         </ClayField>
                     </div>
@@ -356,7 +381,8 @@
                                             Value="_groupChoice" ValueChanged="OnGroupChoiceChanged"
                                             SelectedItem="_selectedGroupChoice" SelectedItemChanged="OnGroupMemberSelected"
                                             Options="_groupChoiceOptions" />
-                                @FieldWarning(_availability.GroupMembers)
+                                @FieldWarning(_availability.GroupMembers, "Список «Члены группы» не доступен для выбранного типа телефонного номера", "Список доступен только если выбран тип номера «PBX группа / Фиктивный»")
+                                @PhoneFieldNotices(phoneFieldIssues, "GroupMembers")
                             </div>
                             </ClayField>
                         </section>
@@ -423,7 +449,8 @@
                                             SelectedItem="_selectedEquipmentChoice" SelectedItemChanged="OnEquipmentSelected"
                                             AdvancedSearch="OpenEquipmentFinderAsync"
                                             Options="_equipmentChoiceOptions" />
-                                @FieldWarning(_availability.Equipment)
+                                @FieldWarning(_availability.Equipment, "Список оборудования не доступен для выбранного типа телефонного номера", "Список доступен только если выбран тип номера «Цифровой», «Аналоговый», «DECT» или «IP»")
+                                @PhoneFieldNotices(phoneFieldIssues, "Equipment")
                             </div>
                             </ClayField>
                         </section>
@@ -435,6 +462,7 @@
                             <div class="phone-form-return-date">
                                 <ClayCheckbox State="_hasReturnDate" StateChanged="OnHasReturnDateChanged" ReadOnly="@(!_canEdit)" />
                                 <ClayDatePicker @bind-Value="_model.ReturnDate" Options="_returnDateOptions" />
+                                @PhoneFieldNotices(phoneFieldIssues, "ReturnDate")
                             </div>
                         </ClayFieldChange>
                         </ClayField>
@@ -445,18 +473,21 @@
                             <legend>Услуги связи</legend>
                             <ClayFieldChange Changed="@(_canEdit && !_servicesRadioOptions.Disabled && _model.ServicesKind != _originalPhone.ServicesKind)">
                                 <ClayRadioGroup TValue="int?" Items="_serviceChoices" Value="_model.ServicesKind" ValueChanged="OnServicesChanged" Options="_servicesRadioOptions" />
+                                @PhoneFieldNotices(phoneFieldIssues, "ServicesKind")
                             </ClayFieldChange>
                         </fieldset>
                         <fieldset>
                             <legend>Отображение полного номера в корпоративном справочнике</legend>
                             <ClayFieldChange Changed="@(_canEdit && _model.ViewInDirectory != _originalPhone.ViewInDirectory)">
                                 <ClayRadioGroup TValue="int?" Items="_directoryChoices" Value="_model.ViewInDirectory" ValueChanged="OnDirectoryChanged" Options="_directoryRadioOptions" />
+                                @PhoneFieldNotices(phoneFieldIssues, "ViewInDirectory")
                             </ClayFieldChange>
                         </fieldset>
                     </div>
                     <div class="phone-form-single phone-form-top">
                         <ClayFieldChange Changed="@(_canEdit && _model.Notes != _originalPhone.Notes)" RawBaseline="@(_canEdit ? _originalPhone.Notes ?? string.Empty : null)">
                             <ClayTextArea @bind-Value="_model.Notes" Options="_notesOptions" />
+                            @PhoneFieldNotices(phoneFieldIssues, "Notes")
                         </ClayFieldChange>
                     </div>
                 </div>
@@ -473,12 +504,24 @@
 </ClayEntityForm>
 
 @code {
-    private RenderFragment FieldWarning(PhoneFieldAvailability availability) => builder =>
+    private RenderFragment ReturnContextLink(string? url, string caption, string title, Func<Task> open) => @<text>
+        @if (url is null)
+        {
+            @caption
+        }
+        else
+        {
+            <a href="@url" title="@title" @onclick="@open" @onclick:preventDefault>@caption</a>
+        }
+    </text>;
+
+    private RenderFragment FieldWarning(PhoneFieldAvailability availability, string message, string? tooltip = null) => builder =>
     {
         if (!availability.HasIncompatibleValue) return;
         builder.OpenElement(0, "div");
         builder.AddAttribute(1, "class", "phone-form-incompatible");
-        builder.AddContent(2, "Значение несовместимо с текущей конфигурацией и будет очищено только после подтверждения при сохранении.");
+        if (tooltip is not null) builder.AddAttribute(2, "title", tooltip);
+        builder.AddContent(3, message);
         builder.CloseElement();
     };
 }

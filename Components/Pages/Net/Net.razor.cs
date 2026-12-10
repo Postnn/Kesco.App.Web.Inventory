@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Extensions.Options;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Net;
 
@@ -60,8 +62,17 @@ public partial class Net : IAsyncDisposable
     private string? _windowsPrincipal;
     private string? _socketNotes;
     private string? _validationMessage;
+    private (NetDraft Draft, IReadOnlyList<string> Errors)? _invalidInput;
+    private IReadOnlyList<string> CurrentInputErrors =>
+        _model is { } model && _invalidInput is { } invalid && Snapshot(model) == invalid.Draft ? invalid.Errors : [];
     private string? _linkError;
     private string? _loadError;
+    private string? _windowNotice;
+    private string? _loadErrorDetails;
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+    private Clayzor.Lib.Web.Controls.ClayErrorService Errors =>
+        Services.GetService(typeof(Clayzor.Lib.Web.Controls.ClayErrorService)) as Clayzor.Lib.Web.Controls.ClayErrorService
+        ?? new Clayzor.Lib.Web.Controls.ClayErrorService();
     private string? _parentRefreshWarning;
     private NetDraft? _originalSnapshot;
     private int? _switchToId = -1;
@@ -195,7 +206,10 @@ public partial class Net : IAsyncDisposable
             _notFound = false;
             _reconciliation = null;
             _loadError = null;
+            _windowNotice = null;
+            _loadErrorDetails = null;
             _validationMessage = null;
+            _invalidInput = null;
             _parentRefreshWarning = null;
             _linkError = null;
             _model = null;
@@ -217,13 +231,16 @@ public partial class Net : IAsyncDisposable
         catch (OperationCanceledException) when (_disposed || version != _loadVersion)
         {
         }
-        catch (Microsoft.Data.SqlClient.SqlException)
+        catch (Microsoft.Data.SqlClient.SqlException exception)
         {
             if (IsCurrent(version, id))
             {
                 CurrentUser = null;
                 if (submitted is null)
+                {
                     _loadError = "Не удалось загрузить порт локальной сети. Проверьте соединение и повторите попытку.";
+                    _loadErrorDetails = Errors.PresentInline(exception);
+                }
                 else
                     AcceptWithoutReload(submitted, "Изменения сохранены, но перечитать порт не удалось. Поздний ввод сохранён в открытой форме.");
             }
@@ -275,7 +292,10 @@ public partial class Net : IAsyncDisposable
         catch (Microsoft.Data.SqlClient.SqlException error) when (error.Number == 229 && acceptReset is null && submitted is null && currentUser is not null)
         {
             if (IsCurrent(version, id))
+            {
                 _loadError = "Нет доступа к записи порта локальной сети.";
+                _loadErrorDetails = Errors.PresentInline(error);
+            }
             return;
         }
         if (!IsCurrent(version, id))
@@ -476,8 +496,19 @@ public partial class Net : IAsyncDisposable
 
     private async Task SaveAsync(bool closeAfterSave)
     {
-        if (_model is null || _loading || _saving || _poeRunning || CurrentUser is null || RequiresReconciliation || OperationBlocked || InputBlocked)
+        if (_model is not { } model || _loading || _saving || _poeRunning || CurrentUser is null || RequiresReconciliation || OperationBlocked || InputBlocked)
             return;
+        var submitted = Snapshot(model);
+        var command = new LocalNetworkPort { Id = model.Id };
+        submitted.ApplyTo(command);
+        _validationMessage = null;
+        var errors = command.ValidateInput();
+        _invalidInput = errors.Count == 0 ? null : (submitted, errors);
+        if (errors.Count != 0)
+        {
+            StateHasChanged();
+            return;
+        }
         if (!IsModified)
         {
             if (closeAfterSave)
@@ -485,26 +516,15 @@ public partial class Net : IAsyncDisposable
             return;
         }
 
-        var model = _model;
-        var submitted = Snapshot(model);
         var expectedChangedAt = model.ChangedAtUtc;
-        var command = new LocalNetworkPort { Id = model.Id };
-        submitted.ApplyTo(command);
         var version = ++_loadVersion;
         _saving = true;
-        _validationMessage = null;
         StateHasChanged();
         await Task.Delay(100);
         try
         {
             if (!IsCurrentSave(model, version))
                 return;
-            var validation = command.Validate();
-            if (validation is not null)
-            {
-                _validationMessage = validation;
-                return;
-            }
             var currentUser = await Employee.GetCurrentAsync(Db, _windowsPrincipal, _pageCts.Token);
             if (!IsCurrentSave(model, version))
                 return;
@@ -527,14 +547,30 @@ public partial class Net : IAsyncDisposable
             if (!IsCurrent(version, model.Id))
                 return;
 
+            var expectsParent = !string.IsNullOrEmpty(ParentIdp) || !string.IsNullOrEmpty(ParentId) ||
+                !string.IsNullOrEmpty(ParentName);
+            bool? refreshed;
             try
             {
-                await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
+                refreshed = expectsParent
+                    ? await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", _pageCts.Token, true)
+                    : await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", _pageCts.Token);
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException)
             {
+                refreshed = false;
+            }
+            if (!IsCurrent(version, model.Id))
+                return;
+            if (refreshed == false || refreshed is null && expectsParent)
+            {
+                // SQL уже подтвердил запись. Перечитываем собственные данные и не закрываем
+                // окно, пока предупреждение о необновлённом родителе не стало видно.
+                if (closeAfterSave)
+                    await LoadAsync(model.Id, version, submitted);
                 if (IsCurrent(version, model.Id))
                     _parentRefreshWarning = "Изменения сохранены, но родительский грид не обновлён. Обновите его при следующем открытии.";
+                return;
             }
 
             if (!closeAfterSave || !IsCurrentSave(model, version))
@@ -591,7 +627,7 @@ public partial class Net : IAsyncDisposable
             OperationBlocked || _operationContext is not { } context || !await VerifyNetInputReadyAsync(context) ||
             !IsCurrentSave(model, version) || _saving || _poeRunning)
             return;
-        if (!await ConfirmAsync("Перезапустить PoE?", "Перезапустить PoE для этого порта?"))
+        if (!await ConfirmAsync("Внимание!", "Перезапустить PoE?"))
             return;
         if (!IsCurrentSave(model, version) || model.Poe != 1 || _saving || _poeRunning || OperationBlocked || RawInputBlocked)
             return;
@@ -631,7 +667,21 @@ public partial class Net : IAsyncDisposable
         var url = Configuration["URI_equipment_form"];
         if (equipmentId <= 0 || string.IsNullOrWhiteSpace(url))
             return;
-        await WindowService.OpenAsync($"{url}?id={equipmentId}", "equipment-form", _pageCts.Token);
+        var version = _loadVersion;
+        var portId = Id;
+        _windowNotice = null;
+        try
+        {
+            var target = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(url, "id",
+                equipmentId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (!await WindowService.OpenAsync(target, "equipment-form", _pageCts.Token) && IsCurrent(version, portId))
+                _windowNotice = "Браузер заблокировал открытие карточки оборудования.";
+        }
+        catch (OperationCanceledException) when (!IsCurrent(version, portId)) { }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException)
+        {
+            if (IsCurrent(version, portId)) _windowNotice = "Не удалось открыть карточку оборудования.";
+        }
     }
 
     private async Task CloseAsync()
@@ -649,7 +699,8 @@ public partial class Net : IAsyncDisposable
             { dialog => dialog.ConfirmText, "Да" },
             { dialog => dialog.CancelText, "Нет" },
         };
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>(title, parameters);
+        var dialog = await DialogService.ShowExAsync<ConfirmDialog>(title, parameters,
+            new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, BackdropClick = false, CloseOnEscapeKey = true });
         var result = await dialog.Result;
         return result is not null && !result.Canceled;
     }

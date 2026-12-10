@@ -4,6 +4,7 @@ using Clayzor.Lib.Web.Controls.Components.Presence;
 using Kesco.App.Web.Inventory.Components.Pages.TerritorialEntity;
 using Kesco.App.Web.Inventory.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
 
@@ -16,6 +17,8 @@ public partial class SimFmtnForm
     private SimFmtn? _original;
     private SimFmtnAccess _access = new();
     private bool _deleted;
+    private bool _confirmingDelete;
+    private string? _fmtnWriteError;
     private string? _savedKeyForNavigation;
     private bool ChangingIdentity => _savedKeyForNavigation is { } key && Id != key;
 
@@ -149,14 +152,14 @@ public partial class SimFmtnForm
 
     private async Task SaveAsync()
     {
-        if (Busy || Loading || StorageBlocked || ChangingIdentity || _deleted ||
+        if (_confirmingDelete || Busy || Loading || StorageBlocked || ChangingIdentity || _deleted ||
             Draft is not { } fields || CurrentUser is null) return;
         Validation = fields.Validate();
         if (Validation.Count > 0) return;
         if (!Dirty) { await CloseAsync(); return; }
         if (!Editable) return;
 
-        if (!await ExecuteWriteAsync("save", async principal =>
+        if (!await ExecuteFmtnWriteAsync("save", async principal =>
         {
             _original = await SimFmtnData.SaveAsync(Db, principal, _original, fields, Lifetime);
             AcceptCommitted(fields, _original.Fields);
@@ -175,8 +178,8 @@ public partial class SimFmtnForm
         if (Id != _original!.Prefix)
         {
             _savedKeyForNavigation = _original.Prefix;
-            if (ParentPage is null && ParentId is null && ParentName is null) await RefreshOpenerAsync();
-            NavigateAfterConfirmedWrite(Navigation.GetUriWithQueryParameter("id", _original.Prefix));
+            if (await NotifyParentBeforeLeavingAsync())
+                NavigateAfterConfirmedWrite(Navigation.GetUriWithQueryParameter("id", _savedKeyForNavigation));
             return;
         }
         await CompleteAsync();
@@ -184,10 +187,19 @@ public partial class SimFmtnForm
 
     private async Task DeleteAsync()
     {
-        if (ChangingIdentity || !CanCommit || !CanDelete || _original is not { } original ||
-            !await ConfirmAsync("Удаление", "Вы уверены, что хотите удалить информацию о FMTN?")) return;
+        if (_confirmingDelete || ChangingIdentity || !CanCommit || !CanDelete || _original is not { } original) return;
+        var context = (EditorGeneration, Id, Employee: CurrentUser?.Id);
+        _confirmingDelete = true;
+        try
+        {
+            if (!await ConfirmAsync("Сообщение", "Вы уверены, что хотите удалить информацию о FMTN?") ||
+                context != (EditorGeneration, Id, CurrentUser?.Id) || !ReferenceEquals(_original, original) ||
+                ChangingIdentity || !CanCommit || !CanDelete)
+                return;
+        }
+        finally { _confirmingDelete = false; }
         var submitted = Draft ?? original.Fields;
-        if (!await ExecuteWriteAsync("delete", async principal =>
+        if (!await ExecuteFmtnWriteAsync("delete", async principal =>
         {
             await SimFmtnData.DeleteAsync(Db, principal, original, Lifetime);
             AcceptCommitted(submitted, original.Fields);
@@ -207,13 +219,50 @@ public partial class SimFmtnForm
         });
     }
 
+    private async Task<bool> ExecuteFmtnWriteAsync(string operation, Func<string?, Task> action)
+    {
+        var generation = EditorGeneration;
+        _fmtnWriteError = null;
+        var failed = false;
+        var accepted = await ExecuteWriteAsync(operation, async principal =>
+        {
+            try { await action(principal); }
+            catch { failed = true; throw; }
+        });
+        if (!accepted && failed && generation == EditorGeneration)
+            _fmtnWriteError = Message;
+        return accepted;
+    }
+
     private async Task<bool> HasLaterInputAsync() =>
         Dirty || EditorDraftRegistration is { } registration &&
         (await registration.ReadEditorScopeAsync("main", Lifetime)).HasRaw;
 
     private async Task CompleteAsync()
     {
-        if (ParentPage is null && ParentId is null && ParentName is null) await RefreshOpenerAsync();
-        await CloseAsync();
+        if (await NotifyParentBeforeLeavingAsync())
+            await CloseAsync();
+    }
+
+    private async Task<bool> NotifyParentBeforeLeavingAsync()
+    {
+        var context = (EditorGeneration, Id, Employee: CurrentUser?.Id);
+        var token = Lifetime;
+        var expectsParent = ParentPage is not null || ParentId is not null || ParentName is not null;
+        bool? refreshed;
+        try
+        {
+            refreshed = expectsParent
+                ? await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", token, true)
+                : await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", token);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { refreshed = false; }
+        if (token.IsCancellationRequested || context != (EditorGeneration, Id, CurrentUser?.Id))
+            return false;
+        if (refreshed == true || refreshed is null && !expectsParent)
+            return true;
+        Message = "Операция подтверждена. Не удалось обновить родительский список. Обновите его вручную.";
+        var proceed = await ConfirmAsync("Сообщение", $"{Message} Продолжить?");
+        return proceed && !token.IsCancellationRequested && context == (EditorGeneration, Id, CurrentUser?.Id);
     }
 }

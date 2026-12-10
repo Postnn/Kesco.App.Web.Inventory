@@ -1,3 +1,4 @@
+using System.Globalization;
 using Clayzor.Lib.DALC;
 using Clayzor.Lib.Entities;
 using Clayzor.Lib.Entities.Inventory;
@@ -44,6 +45,9 @@ public partial class TypeEquipmentMenu : IDisposable
         },
     };
 
+    /// <summary>Выбор типа, восстановленный из общей ссылки правого списка моделей.</summary>
+    [SupplyParameterFromQuery(Name = "sharedType")] public string? SharedType { get; set; }
+
     [Inject] private DbManager Db { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
 
@@ -52,6 +56,8 @@ public partial class TypeEquipmentMenu : IDisposable
     private EquipmentType? _selected;
     private ClayGridOptions? _modelsOptions;
     private string? _error;
+    private ClayDataQuery? _failedTypesQuery;
+    private bool _typesLoaded;
     private bool _loading = true;
     private bool _disposed;
     private long _typesRequestVersion;
@@ -65,6 +71,7 @@ public partial class TypeEquipmentMenu : IDisposable
         var version = ++_typesRequestVersion;
         _loading = true;
         _error = null;
+        CurrentUser = null;
         try
         {
             var cancellationToken = _lifetime.Token;
@@ -83,6 +90,8 @@ public partial class TypeEquipmentMenu : IDisposable
             if (!IsCurrentTypesRequest(version)) return;
             _types = rows.ToArray();
             _typesOptions.PageSize = Math.Max(1000, _types.Length);
+            _typesLoaded = true;
+            RestoreSharedSelection();
         }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception)
@@ -100,10 +109,23 @@ public partial class TypeEquipmentMenu : IDisposable
         }
     }
 
-    private async Task OnTypesQueryChangedAsync(ClayDataQuery query)
+    private Task OnTypesQueryChangedAsync(ClayDataQuery query) => LoadTypesQueryAsync(new ClayDataQuery
     {
-        if (_disposed) return;
+        SearchText = query.SearchText,
+        SortColumns = [.. query.SortColumns],
+        CompositeFilter = (ClayFilterGroupNode?)query.CompositeFilter?.Clone(),
+    });
+
+    private Task RetryTypesAsync() => _loading ? Task.CompletedTask
+        : _failedTypesQuery is { } query ? LoadTypesQueryAsync(query) : LoadTypesAsync();
+
+    private async Task LoadTypesQueryAsync(ClayDataQuery query)
+    {
+        if (_disposed || !_typesLoaded || CurrentUser is not { } employee) return;
         var version = ++_typesRequestVersion;
+        _loading = true;
+        _error = null;
+        _failedTypesQuery = null;
         try
         {
             var parameters = new DynamicParameters();
@@ -112,17 +134,22 @@ public partial class TypeEquipmentMenu : IDisposable
             var filterPredicate = ClayCompositeSqlBuilder.Build(query.CompositeFilter, parameters, TypeFilterColumns);
             var predicate = ClayDataQuery.CombineWhere(searchPredicate, filterPredicate);
             var orderBy = query.BuildOrderBy(DefaultTypeOrder, TypeFilterColumns);
-            var rows = await EquipmentType.ReadMenuAsync(Db, _lifetime.Token, predicate, parameters, orderBy, CurrentUser);
+            var rows = await EquipmentType.ReadMenuAsync(Db, _lifetime.Token, predicate, parameters, orderBy, employee);
             if (!IsCurrentTypesRequest(version)) return;
             _types = rows.ToArray();
             _typesOptions.PageSize = Math.Max(1000, _types.Length);
+            if (_selected is { } selected)
+                _selected = _types.FirstOrDefault(type => type.Id == selected.Id) ?? selected;
             _error = null;
         }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception)
         {
             if (IsCurrentTypesRequest(version))
+            {
                 _error = "Не удалось применить фильтр или сортировку типов оборудования.";
+                _failedTypesQuery = query;
+            }
         }
         finally
         {
@@ -153,20 +180,35 @@ public partial class TypeEquipmentMenu : IDisposable
             : new DistinctValuesResult { Values = nonBlank, HasBlanks = hasBlanks, TotalDistinct = nonBlank.Length };
     }
 
+    private void RestoreSharedSelection()
+    {
+        if (SharedType is null) return;
+        if (int.TryParse(SharedType, NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
+            _types.FirstOrDefault(type => type.Id == id) is { } selected)
+            SelectType(selected);
+        else
+            _error = "Тип оборудования из общей ссылки недоступен.";
+    }
+
     private bool IsSelected(EquipmentType type) => _selected?.Id == type.Id;
     private string? GetTypeRowClass(EquipmentType type) => IsSelected(type) ? "type-equipment-selected" : null;
 
     private void SelectType(EquipmentType type)
     {
-        if (IsSelected(type)) return;
+        if (_disposed || CurrentUser is null || _types.FirstOrDefault(item => item.Id == type.Id) is not { } current ||
+            IsSelected(current)) return;
 
-        _selected = type;
+        _selected = current;
         _modelsOptions = new ClayGridOptions
         {
             Id = "equipment-model-list",
             Dynamic = true,
             DynamicGridId = (int)Запросы.Модели_оборудования,
-            DynamicContext = new(ModelSettingsClientId, EquipmentType.IdColumnName, type.Id, "codetype"),
+            DynamicContext = new(ModelSettingsClientId, EquipmentType.IdColumnName, current.Id, "codetype"),
+            SharedHostContext = new Dictionary<string, string>
+            {
+                ["sharedType"] = current.Id.ToString(CultureInfo.InvariantCulture),
+            },
             ShowTitle = false,
             ShowPagination = true,
             FilterTrayExpandedByDefault = true,
@@ -174,6 +216,7 @@ public partial class TypeEquipmentMenu : IDisposable
             SelectVisible = true,
             ShowPrint = true,
             ShowExcel = true,
+            EmptyText = "Ничего не найдено.",
             FillAvailableHeight = true,
             CompactLayout = true,
             Breakpoint = Breakpoint.None,

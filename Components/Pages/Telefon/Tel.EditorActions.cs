@@ -47,8 +47,11 @@ public partial class Tel
                 return;
             }
 
+            var parameters = new DialogParameters<ClayEditorCancelDialog>();
+            if (Id <= 0 && CopyId <= 0)
+                parameters.Add(dialog => dialog.ResetText, "Отменить мои изменения и начать заново");
             var dialog = await DialogService.ShowExAsync<ClayEditorCancelDialog>("Отмена изменений",
-                new DialogParameters(), new DialogOptionsEx
+                parameters, new DialogOptionsEx
                 {
                     DragMode = MudDialogDragMode.Simple, CloseOnEscapeKey = true, CloseButton = true,
                 });
@@ -237,7 +240,7 @@ public partial class Tel
         _groupSelectVersion++;
         _equipmentSelectVersion++;
         _socketSelectVersion++;
-        _validationMessage = _warningMessage = _loadError = null;
+        _validationMessage = _warningMessage = _informationMessage = _loadError = null;
         PublishEditor(fresh.Actor, fresh.CanEdit, Id, fresh.Data.Phone, fresh.Data.Relations, fresh.Data.Memberships,
             null, fresh.Dependencies);
     }

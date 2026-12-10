@@ -56,6 +56,10 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     private bool _loadPending;
     private string? _approvedNavigationTarget;
     private string? _routeKey;
+    private (int Generation, string ResultMessage, Func<Task>? OnRefreshed)? _pendingParentRefresh;
+
+    /// <summary>Подтверждённая запись ожидает только обновления родительского списка.</summary>
+    protected bool HasPendingParentRefresh => _pendingParentRefresh is { } pending && pending.Generation == EditorGeneration;
 
     [Inject] protected DbManager Db { get; set; } = null!;
     [Inject] protected NavigationManager Navigation { get; set; } = null!;
@@ -99,6 +103,9 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     /// <summary>Редактор предоставляет свежее чтение для безопасных команд отмены и обновления.</summary>
     protected virtual bool SupportsEditorCancellation => false;
 
+    /// <summary>Объект в сообщениях об отказе перечитать исходную запись.</summary>
+    protected virtual string FreshEditorObject => "актуальную территорию";
+
     /// <summary>Дополнительный живой ввод редактора, ожидающий явной отмены.</summary>
     protected virtual bool HasEditorTransientChanges => false;
 
@@ -125,6 +132,10 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     /// <summary>Меняет маршрут после подтверждённой и завершённой записи.</summary>
     protected void NavigateAfterConfirmedWrite(string uri)
     {
+        const string parentMarker = "_clayParentRefresh";
+        var currentQuery = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+        if (currentQuery.TryGetValue(parentMarker, out var registration))
+            uri = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(uri, parentMarker, registration.ToString());
         _approvedNavigationTarget = Navigation.ToAbsoluteUri(uri).AbsoluteUri;
         Navigation.NavigateTo(uri, replace: true);
     }
@@ -162,6 +173,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         if (string.Equals(_routeKey, RouteKey, StringComparison.Ordinal)) return;
         _routeKey = RouteKey;
         EditorGeneration++;
+        _pendingParentRefresh = null;
         _ramEditorInstance = Guid.NewGuid();
         _ramClosePending = false;
         _ramCloseRevision = 0;
@@ -407,7 +419,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
                 if (!IsCurrentEditor(registration, currentGeneration, token)) return;
                 if (fresh is null)
                 {
-                    Message = "Не удалось прочитать актуальную территорию. Ввод сохранён.";
+                    Message = $"Не удалось прочитать {FreshEditorObject}. Ввод сохранён.";
                     return;
                 }
                 await AcceptFreshEditorAsync(registration, currentGeneration, scope.Revision, fresh, token);
@@ -457,7 +469,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
             if (!IsCurrentEditor(registration, generation, token)) return;
             if (fresh is null)
             {
-                Message = "Не удалось прочитать актуальную территорию. Черновик сохранён.";
+                Message = $"Не удалось прочитать {FreshEditorObject}. Черновик сохранён.";
                 return;
             }
             if (!Dirty && !scope.HasRaw && !_baselineConflict && !_restoreIncomplete)
@@ -628,13 +640,46 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         }
     }
 
-    protected async Task RefreshOpenerAsync()
+    /// <summary>Различает подтверждение родителя, отказ и отсутствие вызывающего окна.</summary>
+    protected async Task<bool?> RefreshOpenerAsync()
     {
-        try { await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", Lifetime); }
-        catch (Exception e) when (e is JSException or InvalidOperationException)
-        {
+        var generation = EditorGeneration;
+        bool? refreshed;
+        try { refreshed = await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", Lifetime); }
+        catch (Exception e) when (e is JSException or InvalidOperationException) { refreshed = false; }
+        if (refreshed == false && generation == EditorGeneration && !Lifetime.IsCancellationRequested)
             Message = "Операция подтверждена. Обновить родительское окно не удалось.";
+        return refreshed;
+    }
+
+    /// <summary>Завершает подтверждённую запись либо оставляет отдельный повтор уведомления.</summary>
+    protected Task CompleteParentAwareWriteAsync(string resultMessage, Func<Task>? onRefreshed = null)
+        => NotifyParentAfterWriteAsync((EditorGeneration, resultMessage, onRefreshed), retrying: false);
+
+    /// <summary>Повторяет только уведомление родителя, не перезапуская запись.</summary>
+    protected Task RetryParentRefreshAsync() => !Busy && HasPendingParentRefresh && _pendingParentRefresh is { } pending
+        ? NotifyParentAfterWriteAsync(pending, retrying: true) : Task.CompletedTask;
+
+    private async Task NotifyParentAfterWriteAsync(
+        (int Generation, string ResultMessage, Func<Task>? OnRefreshed) pending, bool retrying)
+    {
+        Busy = true;
+        bool? refreshed;
+        try { refreshed = await RefreshOpenerAsync(); }
+        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { return; }
+        finally { Busy = false; }
+
+        if (pending.Generation != EditorGeneration || Lifetime.IsCancellationRequested) return;
+        if (refreshed == false || retrying && refreshed is null)
+        {
+            _pendingParentRefresh = pending;
+            Message = $"{pending.ResultMessage}, но родительский список не обновлён.";
+            return;
         }
+
+        _pendingParentRefresh = null;
+        if (retrying) Message = $"{pending.ResultMessage}. Родительский список обновлён.";
+        if (pending.OnRefreshed is not null) await pending.OnRefreshed();
     }
 
     protected async Task<bool> ConfirmAsync(string title, string message)
@@ -643,7 +688,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         {
             { d => d.Title, title }, { d => d.Message, message }, { d => d.ConfirmText, "Да" }, { d => d.CancelText, "Нет" },
         };
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>(title, parameters);
+        var dialog = await Dialogs.ShowExAsync<ConfirmDialog>(title, parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
         return await dialog.Result is { Canceled: false };
     }
 
@@ -656,6 +701,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
         var employeeId = CurrentUser?.Id;
         bool Current() => IsCurrentEditor(registration, generation, token) && CurrentUser?.Id == employeeId;
         Busy = true;
+        _pendingParentRefresh = null;
         Message = null;
         try
         {
@@ -722,48 +768,71 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     private async Task ResolveFieldConflictsAsync(CancellationToken token)
     {
         if (!Editable || _registration is not { } registration || Clean is not { } fresh || Draft is not { } local) return;
+        var generation = EditorGeneration;
+        var employeeId = CurrentUser?.Id;
+        var original = _draftOriginal;
+        var version = _freshVersion;
+        bool CurrentEditor() => IsCurrentEditor(registration, generation, token) && CurrentUser?.Id == employeeId && Editable;
+        bool CurrentSnapshot() => CurrentEditor() && _freshVersion == version &&
+            StatesEqual(Clean, fresh) && StatesEqual(Draft, local) && StatesEqual(_draftOriginal, original);
+
         Busy = true;
         try
         {
             var readiness = await registration.GetRestoreReadinessAsync(token);
-            token.ThrowIfCancellationRequested();
-            if (!readiness.Complete)
+            if (!CurrentSnapshot()) return;
+            if (!MainRawReady(readiness))
             {
                 _restoreIncomplete = true;
                 Message = "Ввод восстановлен частично. Сохранение приостановлено.";
                 return;
             }
             var state = await registration.ReadRebaseStateAsync(DraftScope, token);
-            token.ThrowIfCancellationRequested();
-            var plan = new DraftFieldMerge<TState>(_draftOriginal, local, fresh, MergeFields, state.RawKeys);
+            if (!CurrentSnapshot()) return;
+            var plan = new DraftFieldMerge<TState>(original, local, fresh, MergeFields, state.RawKeys);
             IReadOnlyDictionary<string, bool> choice = new Dictionary<string, bool>();
             if (plan.Conflicts.Count != 0)
             {
                 var parameters = new DialogParameters<DraftConflictDialog> { { d => d.Conflicts, plan.Conflicts } };
                 var dialog = await Dialogs.ShowExAsync<DraftConflictDialog>("Сверка карточки", parameters,
                     new DialogOptionsEx { DragMode = MudDialogDragMode.Simple, CloseOnEscapeKey = true, CloseButton = true });
-                if (await dialog.Result is not { Canceled: false, Data: IReadOnlyDictionary<string, bool> selected }) return;
-                choice = selected;
+                try
+                {
+                    if (await dialog.Result.WaitAsync(token) is not { Canceled: false, Data: IReadOnlyDictionary<string, bool> selected }) return;
+                    choice = selected;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    dialog.Close(DialogResult.Cancel());
+                    return;
+                }
             }
 
-            token.ThrowIfCancellationRequested();
+            if (!CurrentSnapshot()) return;
             var resolved = plan.Select(choice);
-            var json = JsonSerializer.Serialize(new DraftSnapshot(fresh, resolved.State, _freshVersion));
+            var json = JsonSerializer.Serialize(new DraftSnapshot(fresh, resolved.State, version));
             var persisted = await registration.RebaseScopeAsync(DraftScope, state.Revision, json, resolved.DiscardedRaw, token);
-            token.ThrowIfCancellationRequested();
+            if (!CurrentSnapshot()) return;
+            if (!persisted)
+            {
+                StorageBlocked = true;
+                Message = "Не удалось завершить сверку. Ввод не изменён. Нажмите «Обновить», чтобы повторить сверку.";
+                return;
+            }
+
             _draftOriginal = fresh;
-            _originalVersion = _freshVersion;
+            _originalVersion = version;
             Draft = resolved.State;
             _baselineConflict = false;
-            _storageRetryRequired = StorageBlocked = !persisted;
-            Message = persisted ? "Данные сверены." : "Не удалось завершить сверку. Сохранение приостановлено.";
+            _storageRetryRequired = StorageBlocked = false;
+            Message = "Данные сверены.";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception e) when (e is JSException or InvalidOperationException or JsonException)
         {
-            if (!token.IsCancellationRequested) Message = "Не удалось подтвердить сохранение выбора. Повторите сверку.";
+            if (CurrentEditor()) Message = "Не удалось подтвердить сохранение выбора. Повторите сверку.";
         }
-        finally { Busy = false; }
+        finally { if (IsCurrentEditor(registration, generation, token)) Busy = false; }
     }
 
     protected Task AfterDraftCleanupAsync(Func<Task> action) => action();

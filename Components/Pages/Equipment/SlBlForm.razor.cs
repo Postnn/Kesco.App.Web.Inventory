@@ -21,6 +21,7 @@ namespace Kesco.App.Web.Inventory.Components.Pages.Equipment;
 public partial class SlBlForm : IAsyncDisposable
 {
     private const string DraftScope = "main";
+    private const string VerifiedMessage = "Данные успешно сохранены!";
     private readonly string _draftOwner = Guid.NewGuid().ToString("N");
     private readonly ClayEntityFormOptions _formOptions = new() { MaxWidth = "100%" };
     private string DraftRootSelector => $".slbl-draft-{_draftOwner}";
@@ -57,6 +58,9 @@ public partial class SlBlForm : IAsyncDisposable
     private string _text = "";
     private string _original = "";
     private string? _error;
+    private string? SelectionNotice => _address is null
+        ? "Необходимо указать E-mail адрес."
+        : _kind is null ? "Необходимо выбрать вид списка." : null;
     private bool _busy = true;
     private bool _disposed;
     private bool _initialRead = true;
@@ -359,7 +363,7 @@ public partial class SlBlForm : IAsyncDisposable
             if (SlBlData.Validate(_text) is { } invalid) { _error = invalid; return; }
 
             var intent = new SlBlIntent(Guid.NewGuid(), _address, kind, _original, _text);
-            if (!await ConfirmAsync("Данная операция может выполняться до двух минут. Вы уверены, что хотите выполнить данную операцию?")) return;
+            if (!await ConfirmAsync("Данная операция может выполняться до двух минут.\nВы уверены, что хотите выполнить данную операцию?")) return;
             if (!await ConfirmRawReadyAsync(registration, ct)) return;
             var confirmedText = await ReadEditorTextAsync(ct);
             if (!string.Equals(confirmedText, intent.Desired, StringComparison.Ordinal))
@@ -397,7 +401,7 @@ public partial class SlBlForm : IAsyncDisposable
             {
                 var decision = await ReadCloseDecisionAsync(ct);
                 if (!Dirty && !_rawPending && decision.Scope is not { HasRaw: true } &&
-                    await ConfirmAsync("Закрыть форму?"))
+                    await ConfirmAsync($"{VerifiedMessage}\nЗакрыть форму?", "Сообщение"))
                     await CloseOwnedDraftAsync(decision, () => CloseAfterVerifiedAsync(ct), ct);
             }
         }
@@ -493,7 +497,7 @@ public partial class SlBlForm : IAsyncDisposable
             _verifiedReload = null;
             _error = keepLocal
                 ? "Синхронизация подтверждена. Более поздний ввод сохранён."
-                : "Синхронизация подтверждена. Список обновлён.";
+                : VerifiedMessage;
             return !keepLocal;
         }
         catch (Exception) when (!ct.IsCancellationRequested)
@@ -505,10 +509,18 @@ public partial class SlBlForm : IAsyncDisposable
 
     private async Task CloseAfterVerifiedAsync(CancellationToken ct)
     {
-        try { await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", ct); }
+        bool? refreshed;
+        try { refreshed = await JS.InvokeAsync<bool?>("clayModelEquipmentForm.refreshOpener", ct); }
         catch (Exception e) when (e is JSException or InvalidOperationException)
         {
-            _error = "Синхронизация подтверждена. Родительское окно не обновилось.";
+            refreshed = false;
+        }
+        if (refreshed == false)
+        {
+            const string notice = "Не удалось обновить список в Инвентаризации. Нажмите F5 в родительском окне.";
+            _error = notice;
+            if (!await ConfirmAsync($"{notice} Закрыть форму?", "Сообщение"))
+                return;
         }
         try { await JS.InvokeVoidAsync("clayModelEquipmentForm.close", ct); }
         catch (Exception e) when (e is JSException or InvalidOperationException)
@@ -676,7 +688,7 @@ public partial class SlBlForm : IAsyncDisposable
             {
                 if (SlBlData.Validate(_text) is null)
                     _differences = await SlBlData.CompareAsync(Db, new(address, kind), _text, _lifetime.Token);
-                if (!await ConfirmAsync("Изменения не сохранены! Вы хотите заново загрузить данные?")) return;
+                if (!await ConfirmAsync("Изменения не сохранены!\nВы хотите заново загрузить данные?")) return;
                 latest = await SlBlData.ReadAsync(Db, address, _lifetime.Token);
                 if (latest is null) { _error = "Актуальный список недоступен. Повторите чтение для сверки."; return; }
             }
@@ -781,12 +793,13 @@ public partial class SlBlForm : IAsyncDisposable
         _error = null;
     }
 
-    private async Task<bool> ConfirmAsync(string message)
+    private async Task<bool> ConfirmAsync(string message, string title = "Подтверждение")
     {
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Подтверждение", new DialogParameters<ConfirmDialog>
+        var dialog = await Dialogs.ShowExAsync<ConfirmDialog>(title, new DialogParameters<ConfirmDialog>
         {
-            { dialog => dialog.Message, message }, { dialog => dialog.ConfirmText, "Да" }, { dialog => dialog.CancelText, "Нет" },
-        });
+            { dialog => dialog.Title, title }, { dialog => dialog.Message, message },
+            { dialog => dialog.ConfirmText, "Да" }, { dialog => dialog.CancelText, "Нет" },
+        }, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
         return await dialog.Result is { Canceled: false };
     }
 

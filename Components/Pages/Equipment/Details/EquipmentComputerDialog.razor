@@ -4,12 +4,13 @@
 @using Clayzor.Lib.Web.Controls.Components.Form
 @using Kesco.App.Web.Inventory.Components.Layout
 
-<MudDialog>
+<MudDialog Class="equipment-viewport-dialog">
     <TitleContent>Конфигурация компьютера</TitleContent>
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.EquipmentComputer" />
         @EditorPresence
-        <ClayEditorFocusScope @key="ScopedInputVersion" Label="Конфигурация компьютера" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && _initialized && _loadError is null)" Inert="@CancelPending" AdvanceOnEnter="true">
+        @CommittedBaselineNotice
+        <ClayEditorFocusScope @key="ScopedInputVersion" Label="Конфигурация компьютера" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && _initialized && _loadError is null)" Inert="@EditorInputLocked" AdvanceOnEnter="true">
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_loadError))
             {
@@ -17,7 +18,12 @@
             }
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <MudAlert Severity="Severity.Error">
+                    @foreach (var line in _error.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
             <div class="equipment-ins-row">
                 <ClayField Options="_ramFieldOptions">
@@ -148,6 +154,7 @@
     </DialogContent>
     <DialogActions>
         <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
+        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked || _loadError is not null)" />
         <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked || _loadError is not null)" />
     </DialogActions>
 </MudDialog>
@@ -357,9 +364,11 @@
         UpdateConfigurationRequirements();
     }
 
-    private async Task Apply()
+    private Task Apply() => SubmitAsync(true);
+
+    private async Task SubmitAsync(bool closeAfterSave)
     {
-        if (_saveBlocked || _loadError is not null)
+        if (_saving || _saveBlocked || CancelPending || RawRestoreBlocked || _loadError is not null)
             return;
         var today = GetToday is null ? Today : (await GetToday()).Date;
         if (!IsEditorCurrent())
@@ -387,7 +396,14 @@
             snapshot.RamDetail = EquipmentComputerDetail.Serialize(snapshot.RamComponents, false);
             snapshot.HdDetail = EquipmentComputerDetail.Serialize(snapshot.HdComponents, true);
             snapshot.SsdDetail = EquipmentComputerDetail.Serialize(snapshot.SsdComponents, false);
-            await ApplyAsync(snapshot, () => snapshot.ValidateConfiguration(today, MemoryBanks));
+            var errors = snapshot.ValidateConfigurationAll(today, MemoryBanks);
+            if (errors.Count == 0 && ExpectedExisting && EditorContext is not null && OpeningMatches(snapshot))
+            {
+                if (closeAfterSave) await CancelScopedAsync();
+                return;
+            }
+            await ApplyAsync(snapshot, () => errors.Count == 0
+                ? null : string.Join("\n", errors.Append("Запись не может быть сохранена.")), closeAfterSave);
             Logger.LogInformation("ComputerApply completed EquipmentId={EquipmentId}", EquipmentId);
         }
         catch (Exception ex) when (ex is FormatException or OverflowException)
@@ -406,6 +422,18 @@
             throw;
         }
     }
+
+    private bool OpeningMatches(EquipmentComputerSnapshot current) =>
+        ComponentsMatch("$ram", current.RamComponents) && ComponentsMatch("$hd", current.HdComponents) &&
+        ComponentsMatch("$ssd", current.SsdComponents) &&
+        !IsFieldChanged(nameof(EquipmentId), EquipmentId) && !IsFieldChanged(nameof(Date), Date) &&
+        !IsFieldChanged(nameof(ExpectedExisting), ExpectedExisting) && !IsFieldChanged(nameof(ChangedAt), ChangedAt) &&
+        !IsFieldChanged(nameof(Configuration1Id), Configuration1Id) && !IsFieldChanged(nameof(Configuration1Date), Configuration1Date) &&
+        !IsFieldChanged(nameof(Configuration2Id), Configuration2Id) && !IsFieldChanged(nameof(Configuration2Date), Configuration2Date) &&
+        !IsFieldChanged(nameof(License), License) && !IsFieldChanged(nameof(Notes), Notes);
+
+    private bool ComponentsMatch(string field, IReadOnlyList<decimal> current) =>
+        OpeningFieldValue<List<decimal?>>(field) is { } original && Values(original).SequenceEqual(current);
 
     private void AddHd() => AddComponent(Hd, HdSlots, DeletedHdSlots);
 

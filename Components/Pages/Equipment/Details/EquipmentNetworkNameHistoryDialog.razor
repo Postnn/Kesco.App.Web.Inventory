@@ -1,24 +1,58 @@
+@inject Clayzor.Lib.Web.Controls.ClayErrorService ErrorService
+@implements IDisposable
 @using Clayzor.Lib.Entities.Inventory
 @using Clayzor.Lib.Web.Controls.Components.Grid
 @using Clayzor.Lib.Web.Controls.Components.Form
 @using Kesco.App.Web.Inventory.Components.Layout
+@using Microsoft.Data.SqlClient
+@using Microsoft.JSInterop
 
 <MudDialog>
     <TitleContent>История сетевых имён</TitleContent>
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.Equipment" />
-        <ClayGrid TEntity="EquipmentNetworkNameHistory" Items="Items" Options="_gridOptions">
-            <ColumnDefs>
-                <ClayColumnDef ColumnId="1" SqlName="NetworkName" DisplayName="Сетевое имя" />
-                <ClayColumnDef ColumnId="2" SqlName="ChangedAt" DisplayName="Изменено" />
-                <ClayColumnDef ColumnId="3" SqlName="ChangedBy" DisplayName="Изменил" />
-            </ColumnDefs>
-            <Columns>
-                <ClayColumn TEntity="EquipmentNetworkNameHistory" ColumnId="1" TextSelector="item => item.NetworkName" />
-                <ClayColumn TEntity="EquipmentNetworkNameHistory" ColumnId="2" TextSelector="item => FormatDate(item.ChangedAtUtc)" />
-                <ClayColumn TEntity="EquipmentNetworkNameHistory" ColumnId="3" TextSelector="item => item.ChangedByName" />
-            </Columns>
-        </ClayGrid>
+        @if (!IsCurrent())
+        {
+            <MudAlert Severity="Severity.Warning">Карточка оборудования изменилась. Откройте историю повторно.</MudAlert>
+        }
+        else if (_loading)
+        {
+            <div role="status">Подождите. Идёт загрузка данных…</div>
+        }
+        else if (_readFailed)
+        {
+            <MudAlert Severity="Severity.Error">
+                <div>Не удалось загрузить историю сетевых имён.</div>
+                <ClayInlineErrorDetails Text="@_error" />
+                <ClayToolbarButton Options="_retryButtonOptions" OnClick="LoadAsync" />
+            </MudAlert>
+        }
+        else
+        {
+            <ClayGrid TEntity="EquipmentNetworkNameHistory" Items="_items" Options="_gridOptions">
+                <ColumnDefs>
+                    <ClayColumnDef ColumnId="1" SqlName="NetworkName" DisplayName="Сетевое имя" />
+                    <ClayColumnDef ColumnId="2" SqlName="ChangedAt" DisplayName="Начиная с" />
+                    <ClayColumnDef ColumnId="3" SqlName="ChangedBy" DisplayName="Изменил" />
+                </ColumnDefs>
+                <Columns>
+                    <ClayColumn TEntity="EquipmentNetworkNameHistory" ColumnId="1" TextSelector="item => item.NetworkName" />
+                    <ClayColumn TEntity="EquipmentNetworkNameHistory" ColumnId="2" TextSelector="item => FormatDate(item.ChangedAtUtc)" />
+                    <ClayColumn TEntity="EquipmentNetworkNameHistory" ColumnId="3">
+                        <CellTemplate>
+                            @if (EmployeeLink is not null && context.Item.ChangedById > 0)
+                            {
+                                @EmployeeLink(context.Item)
+                            }
+                            else
+                            {
+                                @context.Item.ChangedByName
+                            }
+                        </CellTemplate>
+                    </ClayColumn>
+                </Columns>
+            </ClayGrid>
+        }
     </DialogContent>
     <DialogActions>
         <ClayToolbarButton Options="_closeButtonOptions" OnClick="Close" />
@@ -26,12 +60,20 @@
 </MudDialog>
 
 @code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _disposed;
+    private bool _loading;
+    private string? _error;
+    private bool _readFailed;
+    private IReadOnlyList<EquipmentNetworkNameHistory> _items = [];
+    private IReadOnlyDictionary<DateTime, DateTime> _localDates = new Dictionary<DateTime, DateTime>();
+    private readonly ClayToolbarButtonOptions _retryButtonOptions = new() { Text = "Повторить" };
     private readonly ClayToolbarButtonOptions _closeButtonOptions = new() { Text = "Закрыть" };
     private readonly ClayGridOptions _gridOptions = new()
     {
         Id = "equipment-network-history",
         Class = "equipment-detail-grid",
-        EmptyText = "История сетевых имён отсутствует",
+        EmptyText = "Нет данных об изменении сетевого имени",
         ShowAddButton = false,
         ShowToolbar = false,
         ShowPagination = false,
@@ -43,11 +85,68 @@
 
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
 
-    /// <summary>Записи истории, отсортированные от новых к старым.</summary>
-    [Parameter] public IReadOnlyList<EquipmentNetworkNameHistory> Items { get; set; } = [];
+    /// <summary>Самостоятельное чтение свежих записей, от новых к старым.</summary>
+    [Parameter, EditorRequired] public Func<CancellationToken, Task<IReadOnlyList<EquipmentNetworkNameHistory>>> ReadItems { get; set; } = null!;
 
-    /// <summary>Преобразование UTC даты в отображаемое локальное время.</summary>
-    [Parameter] public Func<DateTime, string> FormatDate { get; set; } = value => value.ToString("dd.MM.yyyy HH:mm:ss");
+    /// <summary>Проверяет, что диалог всё ещё относится к той же карточке.</summary>
+    [Parameter, EditorRequired] public Func<bool> IsCurrent { get; set; } = null!;
+
+    /// <summary>Преобразует даты истории в местное время клиента.</summary>
+    [Parameter, EditorRequired] public Func<IEnumerable<DateTime>, Task<Dictionary<DateTime, DateTime>>> GetLocalDates { get; set; } = null!;
+
+    /// <summary>Штатная ссылка на сотрудника, изменившего сетевое имя.</summary>
+    [Parameter] public Func<EquipmentNetworkNameHistory, RenderFragment>? EmployeeLink { get; set; }
+
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (_disposed || _loading || !IsCurrent()) return;
+
+        _loading = true;
+        _error = null;
+        _readFailed = false;
+        _items = [];
+        try
+        {
+            var items = await ReadItems(_lifetime.Token);
+            if (_disposed || !IsCurrent()) return;
+
+            var dates = items.Select(item => item.ChangedAtUtc).Where(date => date != default).Distinct();
+            var localDates = await GetLocalDates(dates);
+            if (_disposed || !IsCurrent()) return;
+
+            _localDates = localDates;
+            _items = items;
+            _gridOptions.AutoHeight = items.Count <= 10;
+        }
+        catch (OperationCanceledException) when (_disposed) { }
+        catch (JSDisconnectedException) { }
+        catch (Exception exception) when (exception is SqlException or InvalidOperationException or JSException or TimeoutException)
+        {
+            if (!_disposed && IsCurrent())
+            {
+                _readFailed = true;
+                _error = ErrorService.PresentInline(exception);
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string FormatDate(DateTime utc) => utc == default ? string.Empty :
+        _localDates.TryGetValue(utc, out var local) ? local.ToString("dd.MM.yyyy HH:mm:ss") : $"{utc:dd.MM.yyyy HH:mm:ss} UTC";
 
     private void Close() => Dialog.Cancel();
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
 }

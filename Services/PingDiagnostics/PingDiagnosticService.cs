@@ -119,15 +119,30 @@ internal sealed class PingDiagnosticService(INetworkPingTransport transport, IOp
 
     private static string StatusText(IPStatus status) => status switch
     {
-        IPStatus.TimedOut => "Превышен интервал ожидания для запроса.",
-        IPStatus.DestinationHostUnreachable => "Заданный узел недоступен.",
-        IPStatus.DestinationNetworkUnreachable => "Заданная сеть недоступна.",
-        IPStatus.DestinationUnreachable => "Пункт назначения недоступен.",
-        IPStatus.PacketTooBig => "Пакет слишком большой.",
-        IPStatus.TtlExpired or IPStatus.TimeExceeded => "Истекло время жизни пакета.",
-        IPStatus.TtlReassemblyTimeExceeded => "Истекло время сборки пакета.",
-        IPStatus.BadRoute => "Ошибка маршрута.",
-        _ => $"Ошибка ICMP ({status}).",
+        // The legacy protocol-unreachable and prohibited members share numeric value 11004.
+        IPStatus.Unknown => "Не удалось выполнить запрос по неизвестной причине.",
+        IPStatus.DestinationNetworkUnreachable => "Не удалось выполнить запрос из-за недоступности сети, в которой находится конечное устройство.",
+        IPStatus.DestinationHostUnreachable => "Не удалось выполнить запрос из-за недоступности конечного устройства.",
+        IPStatus.DestinationProtocolUnreachable => "Не удалось выполнить запрос из-за недоступности устройства назначения, поскольку оно не поддерживает протокол, по которому передается пакет.",
+        IPStatus.DestinationPortUnreachable => "Не удалось выполнить запрос из-за недоступности порта на конечном устройство.",
+        IPStatus.NoResources => "Не удалось выполнить запрос из-за нехватки сетевых ресурсов.",
+        IPStatus.BadOption => "Не удалось выполнить запрос из-за наличия в нем недопустимого параметра.",
+        IPStatus.HardwareError => "Не удалось выполнить запрос из-за аппаратной ошибки.",
+        IPStatus.PacketTooBig => "Не удалось выполнить запрос из-за того, что размер пакета с запросом превышает MTU узла.",
+        IPStatus.TimedOut => "Ответ на запрос не был получен за отведенное время.",
+        IPStatus.BadRoute => "Не удалось выполнить запрос из-за отсутствия допустимого маршрута.",
+        IPStatus.TtlExpired => "Не удалось выполнить запрос из-за того, что срок жизни пакета стал равным нулю.",
+        IPStatus.TtlReassemblyTimeExceeded => "Не удалось выполнить запрос из-за того, что для передачи пакет был разбит на фрагменты, не все из которых были получены за отведенное время для повторной сборки.",
+        IPStatus.ParameterProblem => "Не удалось выполнить запрос из-за проблем, возникших на узле при обработке заголовка пакета.",
+        IPStatus.SourceQuench => "Не удалось выполнить запрос из-за того, что пакет был удален.",
+        IPStatus.BadDestination => "Сбой запроса произошел из-за того, что IP-адрес назначения не может получить запросы проверки связи ICMP.",
+        IPStatus.DestinationUnreachable => "Не удалось выполнить запрос из-за недоступности устройства назначения.",
+        IPStatus.TimeExceeded => "Не удалось выполнить запрос из-за того, что срок жизни пакета стал равным нулю.",
+        IPStatus.BadHeader => "Не удалось выполнить запрос из-за недопустимого заголовка.",
+        IPStatus.UnrecognizedNextHeader => "Не удалось выполнить запрос из-за отсутствия в поле \"Next Header\" распознаваемого значения.",
+        IPStatus.IcmpError => "Не удалось выполнить запрос из-за ошибки протокола ICMP.",
+        IPStatus.DestinationScopeMismatch => "Не удалось выполнить запрос из-за того, что адреса источника и назначения, указанные в сообщении проверки связи ICMP, находятся в разных областях.",
+        _ => "Не удалось выполнить запрос по неизвестной причине.",
     };
 }
 

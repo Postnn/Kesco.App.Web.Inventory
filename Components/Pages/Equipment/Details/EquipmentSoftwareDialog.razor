@@ -1,23 +1,34 @@
 @inherits EquipmentEditorDialogBase<EquipmentSoftwareInstallation>
 @implements IEquipmentDeferredRawRestore
 @using Clayzor.Lib.Entities.Inventory
+@using Clayzor.Lib.Web.Controls.Components
 @using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Select
 @using Clayzor.Lib.Web.DBSelect.Equipment
 @using Kesco.App.Web.Inventory.Components.Layout
 @inject SoftwareEquipmentSelectDataSource SoftwareSource
+@inject IDialogService ConfirmationDialogs
 
-<MudDialog>
+<MudDialog Class="equipment-viewport-dialog equipment-software-dialog">
     <TitleContent>Установленное ПО</TitleContent>
     <DialogContent>
         <ClayFormActions Form="InventoryFormHelp.EquipmentSoftware" />
         @EditorPresence
-        @{ var baseline = OpeningFieldValue<EquipmentSoftwareInstallation>(nameof(Value)); }
+        @{
+            var baseline = OpeningFieldValue<EquipmentSoftwareInstallation>(nameof(Value));
+            IReadOnlyList<string> fieldErrors = _validationRequested ? Value.ValidateAll() : [];
+            var productField = Value.SoftwareId is null or <= 0 ? nameof(Value.SoftwareId) : nameof(Value.Installed);
+        }
         <ClayEditorFocusScope @key="ScopedInputVersion" Label="Установленное ПО" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked)" Inert="@CancelPending" AdvanceOnEnter="true">
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <MudAlert Severity="Severity.Error">
+                    @foreach (var line in _error.Split('\n'))
+                    {
+                        <div>@line</div>
+                    }
+                </MudAlert>
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.SoftwareId != baseline.SoftwareId)" WatchLookupRaw="true">
@@ -28,26 +39,31 @@
                                 @bind-Value="Value.SoftwareId"
                                 SelectedItemChanged="OnSoftwareChanged"
                                 Options="_softwareOptions" />
+                    @FieldIssue(fieldErrors, EquipmentSoftwareInstallation.InstalledProductRequired, productField, nameof(Value.SoftwareId))
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.Installed != baseline.Installed)" RawBaseline="@(baseline is null ? null : baseline.Installed ?? string.Empty)">
                     <ClayTextBox @bind-Value="Value.Installed" Options="_installedOptions" />
+                    @FieldIssue(fieldErrors, EquipmentSoftwareInstallation.InstalledProductRequired, productField, nameof(Value.Installed))
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.Distribution != baseline.Distribution)" RawBaseline="@(baseline is null ? null : baseline.Distribution ?? string.Empty)">
                     <ClayTextBox @bind-Value="Value.Distribution" Options="_distributionOptions" />
+                    @FieldIssue(fieldErrors, EquipmentSoftwareInstallation.DistributionRequired, nameof(Value.Distribution))
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.InstalledAt?.Date != baseline.InstalledAt?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.InstalledAt)?.ToString(_installedAtOptions.DateFormat) ?? string.Empty)">
                     <ClayDatePicker @bind-Value="Value.InstalledAt" Options="_installedAtOptions" />
+                    @FieldIssue(fieldErrors, EquipmentSoftwareInstallation.InstallationDateRequired, nameof(Value.InstalledAt))
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.UninstalledAt?.Date != baseline.UninstalledAt?.Date)" RawBaseline="@(baseline is null ? null : ((DateTime?)baseline.UninstalledAt)?.ToString(_uninstalledAtOptions.DateFormat) ?? string.Empty)">
                     <ClayDatePicker Value="Value.UninstalledAt" ValueChanged="OnUninstalledAtChanged" Options="_uninstalledAtOptions" />
+                    @FieldIssue(fieldErrors, EquipmentSoftwareInstallation.InstallationDateAfterUninstall, nameof(Value.UninstalledAt))
                 </ClayFieldChange>
             </div>
             <div class="equipment-ins-row">
@@ -58,30 +74,25 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _saveBlocked || RawRestoreBlocked || CancelPending)" />
+        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || _confirmingUninstall || CancelPending)" />
+        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _confirmingUninstall || _saveBlocked || RawRestoreBlocked || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
 @code {
     private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
     private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClaySelectOptions _softwareOptions = new() { Label = "ПО", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите программное обеспечение", DraftKey = "software.software" };
+    private readonly ClaySelectOptions _softwareOptions = new() { Label = "ПО", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, SuppressRequiredMessage = true, AutoSelectSingle = true, Placeholder = "Выберите программное обеспечение", DraftKey = "software.software" };
     private readonly ClayTextBoxOptions _installedOptions = new() { Label = "Установлено", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 100, DraftKey = "software.installed" };
     private readonly ClayTextBoxOptions _distributionOptions = new() { Label = "Дистрибутив", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 100, DraftKey = "software.distribution" };
     private readonly ClayDatePickerOptions _installedAtOptions = new() { Label = "Установлено с", LabelPlacement = ClayLabelPlacement.Left, Required = true, DraftKey = "software.installed-at" };
     private readonly ClayDatePickerOptions _uninstalledAtOptions = new() { Label = "Деинсталлировано", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "software.uninstalled-at" };
     private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "software.notes" };
+    private bool _confirmingUninstall;
+    private bool _validationRequested;
 
     /// <summary>Редактируемая запись установки.</summary>
     [Parameter] public EquipmentSoftwareInstallation Value { get; set; } = new();
-
-    /// <inheritdoc />
-    protected override void OnParametersSet() =>
-        _okButtonOptions.Text = Value.UninstalledAt is null ? "OK" : "Подтвердить деинсталляцию";
-
-    /// <inheritdoc />
-    protected override void OnDraftStateRestored() => OnParametersSet();
 
     private void OnSoftwareChanged(SoftwareEquipmentLookup? software)
     {
@@ -92,8 +103,72 @@
     private void OnUninstalledAtChanged(DateTime? value)
     {
         Value.UninstalledAt = value;
-        _okButtonOptions.Text = value is null ? "OK" : "Подтвердить деинсталляцию";
     }
 
-    private Task Apply() => ApplyAsync(Value, Value.Validate);
+    private async Task Apply()
+    {
+        if (_saving || _confirmingUninstall || _saveBlocked || RawRestoreBlocked || CancelPending || !IsEditorCurrent())
+            return;
+
+        var errors = Value.ValidateAll();
+        _validationRequested = errors.Count > 0;
+        if (errors.Count > 0)
+        {
+            await ApplyAsync(Value, () => "Запись не может быть сохранена.");
+            return;
+        }
+
+        if (Value.Id > 0 && EditorContext is not null &&
+            OpeningFieldValue<EquipmentSoftwareInstallation>(nameof(Value)) is { } original && SameEditableFields(original, Value))
+        {
+            await CancelScopedAsync();
+            return;
+        }
+
+        if (Value.UninstalledAt is not null)
+        {
+            var before = EquipmentEditorStateStore.Capture(this);
+            _error = null;
+            _confirmingUninstall = true;
+            try
+            {
+                var parameters = new DialogParameters<ConfirmDialog>
+                {
+                    { item => item.Title, "Сообщение" },
+                    { item => item.Message, "Вы уверены, что полностью удалили это ПО с оборудования?" },
+                    { item => item.ConfirmText, "Да, полностью удалено" },
+                    { item => item.CancelText, "Нет, не удалено" },
+                };
+                var confirmation = await ConfirmationDialogs.ShowExAsync<ConfirmDialog>("Сообщение", parameters, new DialogOptionsEx { DragMode = MudDialogDragMode.Simple });
+                if (await confirmation.Result is not { Canceled: false } || !IsEditorCurrent())
+                    return;
+                if (before != EquipmentEditorStateStore.Capture(this))
+                {
+                    _error = "Данные установки изменились. Проверьте ввод и повторите сохранение.";
+                    return;
+                }
+            }
+            finally { _confirmingUninstall = false; }
+        }
+
+        await ApplyAsync(Value, () => null);
+    }
+
+    private static RenderFragment FieldIssue(IReadOnlyList<string> errors, string message, string field, string? target = null) => builder =>
+    {
+        if ((target is not null && field != target) || !errors.Contains(message, StringComparer.Ordinal))
+            return;
+
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "equipment-software-field-error mud-error-text");
+        builder.AddAttribute(2, "data-software-error-field", field);
+        builder.AddContent(3, message);
+        builder.CloseElement();
+    };
+
+    private static bool SameEditableFields(EquipmentSoftwareInstallation original, EquipmentSoftwareInstallation current) =>
+        original.Id == current.Id && original.EquipmentId == current.EquipmentId && original.ChangedAt == current.ChangedAt &&
+        original.SoftwareId == current.SoftwareId && original.Installed == current.Installed && original.Distribution == current.Distribution &&
+        original.InstalledAt?.Date == current.InstalledAt?.Date && original.UninstalledAt?.Date == current.UninstalledAt?.Date &&
+        original.Notes == current.Notes;
 }
