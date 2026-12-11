@@ -62,7 +62,7 @@ public partial class EquipmentFormService
             ActivationCost = service.ActivationCost, DailyCost = service.DailyCost, MonthlyCost = service.MonthlyCost,
         };
         var validation = submitted.Id < 0 ? "Контекст дополнительной услуги SIM изменился." : businessToday is { } day
-            ? submitted.Validate(day) : "Календарная дата клиента не задана. Сохранение дополнительной услуги SIM отменено.";
+            ? submitted.ValidateForSave(day) : "Календарная дата клиента не задана. Сохранение дополнительной услуги SIM отменено.";
         return RunSimWriteAsync(submitted.EquipmentId, submitted.Id == 0 ? null : submitted.Id,
             employeeId, validation, submitted.SaveEnlistedAsync, ct);
     }

@@ -681,7 +681,7 @@ public partial class EquipmentFormService
             throw new InvalidOperationException("Дополнительные услуги SIM недоступны для фактического типа оборудования.");
         if (businessToday is null)
             throw new InvalidOperationException("Календарная дата клиента не задана. Сохранение дополнительной услуги SIM отменено.");
-        var validation = service.Validate(businessToday.Value);
+        var validation = service.ValidateForSave(businessToday.Value);
         if (validation is not null)
             throw new InvalidOperationException(validation);
         await service.SaveAsync(_db);
