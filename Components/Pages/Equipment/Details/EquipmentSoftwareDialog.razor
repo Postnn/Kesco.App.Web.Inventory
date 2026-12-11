@@ -87,7 +87,7 @@
     private readonly ClayTextBoxOptions _distributionOptions = new() { Label = "Дистрибутив", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 100, DraftKey = "software.distribution" };
     private readonly ClayDatePickerOptions _installedAtOptions = new() { Label = "Установлено с", LabelPlacement = ClayLabelPlacement.Left, Required = true, DraftKey = "software.installed-at" };
     private readonly ClayDatePickerOptions _uninstalledAtOptions = new() { Label = "Деинсталлировано", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "software.uninstalled-at" };
-    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "software.notes" };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = EquipmentSoftwareInstallation.NotesMaxLength, Lines = 2, DraftKey = "software.notes" };
     private bool _confirmingUninstall;
     private bool _validationRequested;
 

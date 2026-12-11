@@ -118,8 +118,8 @@
     }
 
     private void UpdateNameReadOnly() => _nameOptions.ReadOnly =
-        !string.IsNullOrWhiteSpace(Value.ServiceTypeId) &&
-        (IsEdit || Types.Any(item => item.Id == Value.ServiceTypeId && !string.IsNullOrWhiteSpace(item.Name)));
+        IsEdit || (!string.IsNullOrWhiteSpace(Value.ServiceTypeId)
+            && Types.Any(item => item.Id == Value.ServiceTypeId && !string.IsNullOrWhiteSpace(item.Name)));
 
     private void OnTypeChanged(string? id)
     {

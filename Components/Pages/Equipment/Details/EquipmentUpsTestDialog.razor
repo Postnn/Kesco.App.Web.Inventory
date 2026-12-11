@@ -100,7 +100,7 @@
         AllowSorting = false,
         ColumnMenuMode = ColumnMenuMode.Hidden,
     };
-    private readonly ClayTextAreaOptions _issuesOptions = new() { Label = "Ошибки", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 4000, Lines = 3, DraftKey = "ups-test.issues" };
+    private readonly ClayTextAreaOptions _issuesOptions = new() { Label = "Ошибки", LabelPlacement = ClayLabelPlacement.Left, MaxLength = UpsTest.IssuesMaxLength, Lines = 3, DraftKey = "ups-test.issues" };
     private readonly ClayFieldOptions _serversFieldOptions = new() { Label = "Серверы", Placement = ClayLabelPlacement.Left };
     private readonly List<UpsTestServerSelectionItem> _selectedServers = [];
     private bool _selectionInitialized;
@@ -363,13 +363,15 @@
             _dateWarning = "Не указано время тестирования";
             return;
         }
+        var names = UncheckedServerNames.ToArray();
         var issues = UpsTestServerSelection.PatchIssues(Value.Issues, ServerRows);
-        if (issues.Length > _issuesOptions.MaxLength)
+        if (issues.Length > UpsTest.IssuesMaxLength)
         {
-            _error = $"Не удалось дописать в поле с \"Ошибками\" список серверов, не получивших уведомление: {string.Join(", ", UncheckedServerNames)}";
+            _error = names.Length > 0
+                ? $"Не удалось дописать в поле с \"Ошибками\" список серверов, не получивших уведомление: {string.Join(", ", names)}. Сократите текст до {UpsTest.IssuesMaxLength} символов с учётом списка."
+                : $"Поле «Ошибки» не должно превышать {UpsTest.IssuesMaxLength} символов.";
             return;
         }
-        var names = UncheckedServerNames.ToArray();
         if (names.Length > 0 && !_reviewedServerNames.SequenceEqual(names))
         {
             _reviewingUncheckedServers = true;

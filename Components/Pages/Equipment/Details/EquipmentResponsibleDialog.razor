@@ -110,7 +110,7 @@
     private readonly ClayDateTimeOptions _fromOptions = new() { Label = "С", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "responsible.from-date", TimeDraftKey = "responsible.from-time" };
     private readonly ClayDateTimeOptions _toOptions = new() { Label = "По", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "responsible.to-date", TimeDraftKey = "responsible.to-time" };
     private readonly ClayDatePickerOptions _returnDateOptions = new() { Label = "Срок возврата", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "responsible.return-date" };
-    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "responsible.notes" };
+    private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечания", LabelPlacement = ClayLabelPlacement.Left, MaxLength = EquipmentResponsiblePeriod.NotesMaxLength, Lines = 2, DraftKey = "responsible.notes" };
     private readonly ClayFieldOptions _currentEmployeeFieldOptions = new() { Label = "Ответственный", Placement = ClayLabelPlacement.Left };
 
     /// <summary>Операция с ответственным.</summary>
@@ -265,6 +265,8 @@
 
     private string? Validate(DateTime? from, DateTime? to, DateTime now)
     {
+        if (Mode != EquipmentResponsibleDialogMode.Withdraw && Notes?.Length > EquipmentResponsiblePeriod.NotesMaxLength)
+            return $"Примечание не должно превышать {EquipmentResponsiblePeriod.NotesMaxLength} символов.";
         if (Mode != EquipmentResponsibleDialogMode.Issue)
         {
             if (Original is null)
