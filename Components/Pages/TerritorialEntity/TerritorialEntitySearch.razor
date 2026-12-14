@@ -32,42 +32,38 @@
 }
 @if (_treeOptions is not null && _source is not null)
 {
-    <MudGrid Spacing="2" Class="type-equipment-layout">
-        <MudItem xs="12" md="6" lg="4" xl="3" Class="type-equipment-types-column" Style="min-width:0">
-            <section class="type-equipment-types" aria-label="Территории">
-                <MudPaper Class="territorial-search-tree-panel" Elevation="1">
-                    <div class="territorial-search-tree-actions">
-                        <MudButton Variant="Variant.Text" OnClick="ResetViewAsync" FullWidth="false">Территории</MudButton>
-                        <div class="d-flex align-center clay-tree-external-toolbar">
-                            <ClayTreeQuickSearch Tree="_tree" />
-                            <MudBadge Content="@(_tree?.ActiveFilterCount ?? 0)"
-                                      Visible="@(_tree?.ActiveFilterCount > 0)"
-                                      Color="Color.Primary"
-                                      Overlap="true">
-                                <ClayButton Icon="@Icons.Material.Filled.FilterList"
-                                            Text="@(_tree?.FilterTooltip ?? "Фильтр")"
-                                            OnClick="OpenTreeFilterAsync" />
-                            </MudBadge>
-                            @if (_tree?.HasActiveFilter == true)
-                            {
-                                <ClayButton Icon="@Icons.Material.Filled.Close" Text="Удалить фильтр" OnClick="ClearTreeFilterAsync" />
-                            }
-                            @if (_canAddTerritory)
-                            {
-                                <ClayButton Icon="@Icons.Material.Filled.Add" Text="Новая территория" OnClick="OpenRootTerritoryAsync" />
-                            }
-                            <ClayButton Icon="@Icons.Material.Filled.Refresh" Text="Обновить дерево" OnClick="ReloadTreeAsync" />
-                        </div>
-                    </div>
-                    @if (_total is int count)
+    <ClayTreePanel TreeLabel="Территории">
+        <Tree>
+            <div class="territorial-search-tree-actions">
+                <MudButton Variant="Variant.Text" OnClick="ResetViewAsync" FullWidth="false">Территории</MudButton>
+                <div class="d-flex align-center clay-tree-external-toolbar">
+                    <ClayTreeQuickSearch Tree="_tree" />
+                    <MudBadge Content="@(_tree?.ActiveFilterCount ?? 0)"
+                              Visible="@(_tree?.ActiveFilterCount > 0)"
+                              Color="Color.Primary"
+                              Overlap="true">
+                        <ClayButton Icon="@Icons.Material.Filled.FilterList"
+                                    Text="@(_tree?.FilterTooltip ?? "Фильтр")"
+                                    OnClick="OpenTreeFilterAsync" />
+                    </MudBadge>
+                    @if (_tree?.HasActiveFilter == true)
                     {
-                        <MudText Typo="Typo.body2" Class="territorial-search-tree-summary">@(count == 0 ? "Не найдено" : $"Найдено: {count}. Показано до 100 совпадений.")</MudText>
+                        <ClayButton Icon="@Icons.Material.Filled.Close" Text="Удалить фильтр" OnClick="ClearTreeFilterAsync" />
                     }
-                    <ClayTreeView CustomStateStore="this" @ref="_tree" Options="_treeOptions" DataSource="_source" OnNodeClick="SelectNodeAsync" />
-                </MudPaper>
-            </section>
-        </MudItem>
-        <MudItem xs="12" md="6" lg="8" xl="9" Class="type-equipment-models-column" Style="min-width:0">
+                    @if (_canAddTerritory)
+                    {
+                        <ClayButton Icon="@Icons.Material.Filled.Add" Text="Новая территория" OnClick="OpenRootTerritoryAsync" />
+                    }
+                    <ClayButton Icon="@Icons.Material.Filled.Refresh" Text="Обновить дерево" OnClick="ReloadTreeAsync" />
+                </div>
+            </div>
+            @if (_total is int count)
+            {
+                <MudText Typo="Typo.body2" Class="territorial-search-tree-summary">@(count == 0 ? "Не найдено" : $"Найдено: {count}. Показано до 100 совпадений.")</MudText>
+            }
+            <ClayTreeView CustomStateStore="this" @ref="_tree" Options="_treeOptions" DataSource="_source" OnNodeClick="SelectNodeAsync" />
+        </Tree>
+        <Details>
             @if (_active is { } node && _gridOptions is not null)
             {
                 <section class="type-equipment-models" aria-labelledby="territorial-search-pane-heading">
@@ -90,8 +86,8 @@
                     <ClayGrid @key="_gridKey" @ref="_metadataGrid" TEntity="IClayGridRow" Options="_gridOptions" />
                 </section>
             }
-        </MudItem>
-    </MudGrid>
+        </Details>
+    </ClayTreePanel>
 }
 @if (ReturnMode == "2" && _treeOptions is not null)
 {
