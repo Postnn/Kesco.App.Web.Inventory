@@ -17,7 +17,6 @@ using MudBlazor.Extensions.Options;
 using MudBlazor.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.SqlClient;
-using System.Security.Principal;
 
 ClayCorporateCulture.Apply();
 
@@ -219,7 +218,7 @@ app.Run();
 
 DbManager CreateDbManager(IServiceProvider services, string connectionString) =>
     new(connectionString, services.GetRequiredService<ISqlErrorHandler>(),
-        impersonationIdentityResolver: () => ResolveWindowsIdentityAsync(services),
+        impersonationIdentityResolver: () => ClaySqlWindowsIdentity.ResolveAsync(services),
         resourceDataSource: ReadDataSource("DS_resource"), documentDataSource: ReadDataSource("DS_doc"));
 
 string ReadDataSource(string connectionStringName)
@@ -227,22 +226,4 @@ string ReadDataSource(string connectionStringName)
     var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig(connectionStringName)
                            ?? throw new InvalidOperationException($"Не задана строка подключения {connectionStringName}");
     return new SqlConnectionStringBuilder(connectionString).DataSource;
-}
-
-async Task<WindowsIdentity?> ResolveWindowsIdentityAsync(IServiceProvider services)
-{
-    if (!services.GetRequiredService<IConfiguration>().GetValue<bool>("Sql:UseWindowsImpersonation"))
-        return null;
-
-    if (services.GetRequiredService<IHttpContextAccessor>().HttpContext?.User.Identity
-        is WindowsIdentity { IsAuthenticated: true } httpIdentity)
-        return httpIdentity;
-
-    var authenticationState = await services.GetRequiredService<AuthenticationStateProvider>()
-        .GetAuthenticationStateAsync();
-    if (authenticationState.User.Identity is WindowsIdentity { IsAuthenticated: true } circuitIdentity)
-        return circuitIdentity;
-
-    throw new InvalidOperationException(
-        "Не удалось получить WindowsIdentity текущего пользователя для подключения к SQL Server.");
 }
