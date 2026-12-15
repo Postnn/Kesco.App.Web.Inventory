@@ -11,21 +11,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="@($"{HttpContextAccessor.HttpContext?.Request.PathBase.Value?.TrimEnd('/')}/")" />
-    <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
-    <link href="_content/MudBlazor.Extensions/mudBlazorExtensions.min.css" rel="stylesheet" />
-    <ClayAssetHead Root="@AssetRoot" />
+    <ClayAssetHead Assets="@PageAssets" />
     <link href="css/app.css" rel="stylesheet" />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 <body>
     <Routes @rendermode="InteractiveServer" />
-    <ClayAssetScripts Root="@AssetRoot" Drafts="@DraftSettings.Enabled" LocalScript="js/app.js" />
+    <ClayAssetScripts Assets="@PageAssets" Drafts="@DraftSettings.Enabled" LocalScript="js/app.js" />
 </body>
 </html>
 
 @code {
-    private string AssetRoot => _assetRoot ??= ClayAssetPath.Resolve(Configuration);
-    private string? _assetRoot;
+    private ClayAssetPath PageAssets => _pageAssets ??= ClayAssetPath.Resolve(Configuration);
+    private ClayAssetPath? _pageAssets;
 
     /// <summary>Загружает выбранные оформление и плотность до prerender маршрутов.</summary>
     protected override Task OnInitializedAsync() =>
