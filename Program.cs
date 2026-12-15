@@ -18,17 +18,13 @@ using MudBlazor.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.SqlClient;
 
-ClayCorporateCulture.Apply();
+var configDirectory = Environment.GetEnvironmentVariable("CLAYZOR_CONFIG");
+ClayCorporateCulture.Apply(configDirectory);
 
 var builder = WebApplication.CreateBuilder(args);
-
-// Конфигурация: appsettings.json + web.config
-var webConfigPath = Path.Combine(builder.Environment.ContentRootPath, "web.config");
-builder.Configuration.AddWebConfig(webConfigPath);
-builder.Configuration.AddWebConfigUriSettings(webConfigPath);
-builder.Configuration["Sql:UseWindowsImpersonation"] = WebConfigExtensions.ReadAppSettingFromWebConfig("Sql:UseWindowsImpersonation")
-    ?? builder.Configuration["Sql:UseWindowsImpersonation"];
-builder.Configuration["pickupGroups"] = WebConfigExtensions.ReadAppSettingFromWebConfig("pickupGroups");
+builder.Configuration.AddClayDeployment(builder.Environment.ContentRootPath, configDirectory)
+    .AddEnvironmentVariables();
+builder.Configuration.RequireConnection(builder.Configuration["ClayGrid:Dynamic:ConnectionStringName"] ?? "DS_user");
 var claySettings = builder.Configuration.BindClaySettings();
 builder.Services.AddSingleton(claySettings);
 Clayzor.Lib.Entities.MedicalTests.DapperColumnMapper.Initialize();
@@ -78,29 +74,25 @@ builder.Services.AddScoped<Clayzor.Lib.Web.DBSelect.Phones.PhoneCustomerSelectDa
 builder.Services.AddScoped<Clayzor.Lib.Web.DBSelect.Phones.PhoneEmployeeSelectDataSource>();
 builder.Services.AddScoped(sp =>
 {
-    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_resource")
-                           ?? throw new InvalidOperationException("Не задана строка подключения DS_resource");
+    var connectionString = builder.Configuration.RequireConnection("DS_resource");
     return new Clayzor.Lib.Web.DBSelect.Equipment.ResourceSelectDataSource(
         CreateDbManager(sp, connectionString));
 });
 builder.Services.AddScoped(sp =>
 {
-    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_person")
-                           ?? throw new InvalidOperationException("Не задана строка подключения DS_person");
+    var connectionString = builder.Configuration.RequireConnection("DS_person");
     return new Clayzor.Lib.Web.DBSelect.Persons.PersonSelectDataSource(
         CreateDbManager(sp, connectionString));
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource>("receipt", (sp, _) =>
 {
-    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
-                           ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
+    var connectionString = builder.Configuration.RequireConnection("DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource(
         CreateDbManager(sp, connectionString));
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource>("writeoff", (sp, _) =>
 {
-    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
-                           ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
+    var connectionString = builder.Configuration.RequireConnection("DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource(
         CreateDbManager(sp, connectionString))
     {
@@ -109,22 +101,19 @@ builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Documents.DocumentSelec
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource>("accounting", (sp, _) =>
 {
-    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
-                           ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
+    var connectionString = builder.Configuration.RequireConnection("DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Documents.DocumentSelectDataSource(
         CreateDbManager(sp, connectionString));
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Equipment.AccountingDocumentSelectDataSource>("accountingReceipt", (sp, _) =>
 {
-    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
-                           ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
+    var connectionString = builder.Configuration.RequireConnection("DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Equipment.AccountingDocumentSelectDataSource(
         CreateDbManager(sp, connectionString), writeOff: false);
 });
 builder.Services.AddKeyedScoped<Clayzor.Lib.Web.DBSelect.Equipment.AccountingDocumentSelectDataSource>("accountingWriteOff", (sp, _) =>
 {
-    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig("DS_doc")
-                           ?? throw new InvalidOperationException("Не задана строка подключения DS_doc");
+    var connectionString = builder.Configuration.RequireConnection("DS_doc");
     return new Clayzor.Lib.Web.DBSelect.Equipment.AccountingDocumentSelectDataSource(
         CreateDbManager(sp, connectionString), writeOff: true);
 });
@@ -181,7 +170,8 @@ builder.Services.AddMudExtensions(cfg => cfg.WithDefaultDialogOptions(d =>
 // HttpContext для User.Identity
 builder.Services.AddHttpContextAccessor();
 
-var dataProtectionKeysPath = Path.Combine(builder.Environment.ContentRootPath, "DataProtectionKeys");
+var dataProtectionKeysPath = builder.Configuration["ClayKeys:Directory"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "DataProtectionKeys");
 Directory.CreateDirectory(dataProtectionKeysPath);
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath))
@@ -223,7 +213,6 @@ DbManager CreateDbManager(IServiceProvider services, string connectionString) =>
 
 string ReadDataSource(string connectionStringName)
 {
-    var connectionString = WebConfigExtensions.ReadConnectionStringFromWebConfig(connectionStringName)
-                           ?? throw new InvalidOperationException($"Не задана строка подключения {connectionStringName}");
+    var connectionString = builder.Configuration.RequireConnection(connectionStringName);
     return new SqlConnectionStringBuilder(connectionString).DataSource;
 }
