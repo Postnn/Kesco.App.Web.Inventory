@@ -193,7 +193,7 @@ if (!app.Environment.IsDevelopment())
 if (draftSettings.Enabled)
     DraftKeyEndpoint.Map(app);
 app.UseHttpsRedirection();
-app.UseStaticFiles();
+app.UseClayStaticFiles();
 app.UseAntiforgery();
 app.UseAuthentication();
 app.UseAuthorization();
