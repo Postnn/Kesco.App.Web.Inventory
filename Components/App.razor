@@ -1,3 +1,5 @@
+@using Clayzor.Lib.Web.Controls.Assets
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @using Clayzor.Lib.Web.Controls.Themes
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
 @inject ClayThemeState ThemeState
@@ -11,41 +13,20 @@
     <base href="@($"{HttpContextAccessor.HttpContext?.Request.PathBase.Value?.TrimEnd('/')}/")" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link href="_content/MudBlazor.Extensions/mudBlazorExtensions.min.css" rel="stylesheet" />
-    <link href="_content/Clayzor/css/clay.css" rel="stylesheet" />
+    <ClayAssetHead Root="@AssetRoot" />
     <link href="css/app.css" rel="stylesheet" />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 <body>
     <Routes @rendermode="InteractiveServer" />
-    <script src="_framework/blazor.web.js"></script>
-    <script src="_content/Clayzor/js/clayDensity.js"></script>
-    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
-    <script src="_content/MudBlazor.Extensions/js/mudBlazorExtensions.js"></script>
-    <script src="js/app.js"></script>
-    <script src="_content/Clayzor/js/clayColumnSettings.js"></script>
-    <script src="_content/Clayzor/js/clayGridColumnDrag.js"></script>
-    <script src="_content/Clayzor/js/clayGridPrint.js"></script>
-    <script src="_content/Clayzor/js/clayGridExcel.js"></script>
-    <script src="_content/Clayzor/js/clayGridTimeZone.js"></script>
-    <script src="_content/Clayzor/js/clayGridScroll.js"></script>
-    <script src="_content/Clayzor/js/clayTreePaging.js"></script>
-    <script src="_content/Clayzor/js/clayTreeDnd.js"></script>
-    <script src="_content/Clayzor/js/clayTree.js"></script>
-    <script src="_content/Clayzor/js/clayGridShare.js"></script>
-    <script src="_content/Clayzor/js/claySelect.js"></script>
-    <script type="module" src="_content/Clayzor/js/clayEditorFocus.js"></script>
-    <script src="_content/Clayzor/js/claySelectAdvancedSearch.js"></script>
-    <script src="_content/Clayzor/js/clayFormWindow.js"></script>
-    <script src="_content/Clayzor/js/clayNavigationMenu.js"></script>
-    <script src="_content/Clayzor/js/clayTooltipViewport.js"></script>
-    @if (DraftSettings.Enabled)
-    {
-        <script src="_content/Clayzor/js/clayDraftStore.js"></script>
-    }
+    <ClayAssetScripts Root="@AssetRoot" Drafts="@DraftSettings.Enabled" LocalScript="js/app.js" />
 </body>
 </html>
 
 @code {
+    private string AssetRoot => _assetRoot ??= ClayAssetPath.Resolve(Configuration);
+    private string? _assetRoot;
+
     /// <summary>Загружает выбранные оформление и плотность до prerender маршрутов.</summary>
     protected override Task OnInitializedAsync() =>
         Task.WhenAll(ThemeState.InitializeAsync(), DensityState.InitializeAsync());
