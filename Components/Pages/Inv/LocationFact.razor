@@ -9,7 +9,7 @@
 <ClayInventoryMainMenu />
 <NavigationLock ConfirmExternalNavigation="@ProtectExternalExit" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 <div class="@($"location-fact {DraftRootClass}")">
-    <MudText Typo="Typo.h5" Class="clay-page-title mb-2">Инвентаризация рабочего места</MudText>
+    <ClayPageHeader Title="Инвентаризация рабочего места" HasMenu="true" />
     <div class="d-flex flex-column gap-2" data-draft-scope="@WorkplaceScope" inert="@(_busy || !_ready || _pageDraftClosed)">
         <div class="d-flex align-center flex-wrap gap-2">
             <ClaySelect @ref="_locationSelect" TItem="LocationLookup" TValue="int?" DataSource="Locations" Options="LocationOptions"

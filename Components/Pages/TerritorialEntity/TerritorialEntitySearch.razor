@@ -10,8 +10,7 @@
 {
     <ClayInventoryMainMenu CurrentQueryId="@((int)Запросы.Территории)" />
 }
-<div class="inventory-list-page type-equipment-page">
-<MudText Typo="Typo.h5" Class="clay-page-title mt-2 mb-3">Территории и телефонные коды</MudText>
+<ClaySearchPage Title="Территории и телефонные коды" HasMenu="@(ReturnMode is null)" Class="type-equipment-page">
 @if (_loading)
 {
     <MudProgressLinear Indeterminate="true" />
@@ -34,7 +33,7 @@
 {
     <ClayTreePanel TreeLabel="Территории">
         <Tree>
-            <div class="territorial-search-tree-actions">
+            <div class="clay-search-toolbar territorial-search-tree-actions">
                 <MudButton Variant="Variant.Text" OnClick="ResetViewAsync" FullWidth="false">Территории</MudButton>
                 <div class="d-flex align-center clay-tree-external-toolbar">
                     <ClayTreeQuickSearch Tree="_tree" />
@@ -59,7 +58,7 @@
             </div>
             @if (_total is int count)
             {
-                <MudText Typo="Typo.body2" Class="territorial-search-tree-summary">@(count == 0 ? "Не найдено" : $"Найдено: {count}. Показано до 100 совпадений.")</MudText>
+                <MudText Typo="Typo.body2" Class="clay-search-summary">@(count == 0 ? "Не найдено" : $"Найдено: {count}. Показано до 100 совпадений.")</MudText>
             }
             <ClayTreeView CustomStateStore="this" @ref="_tree" Options="_treeOptions" DataSource="_source" OnNodeClick="SelectNodeAsync" />
         </Tree>
@@ -97,4 +96,4 @@
 {
     <MudButton Disabled="@(_returning || _changingSelection)" OnClick="CloseAsync">Отмена</MudButton>
 }
-</div>
+</ClaySearchPage>

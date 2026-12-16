@@ -67,7 +67,7 @@ public partial class Home
             ? new(EquipmentForModelClientId, EquipmentModelColumn, selected, "modelId")
             : null;
         _gridOptions.ShowAddButton = modelId is null;
-        _gridOptions.ShowTitle = !IsLegacyFlag(HideTitle);
+        _gridOptions.ShowTitle = false;
     }
 
     private void OnGridTitleChanged(string title) => _pageTitle = title;

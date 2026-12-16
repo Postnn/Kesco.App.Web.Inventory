@@ -5,8 +5,7 @@
 <PageTitle>Типы оборудования</PageTitle>
 
 <ClayInventoryMainMenu CurrentQueryId="@((int)Запросы.Модели_оборудования)" />
-<div class="inventory-list-page type-equipment-page">
-<MudText Typo="Typo.h5" Class="clay-page-title mt-2 mb-3">Типы оборудования</MudText>
+<ClaySearchPage Title="Типы оборудования" HasMenu="true" Class="type-equipment-page">
 
 @if (_loading)
 {
@@ -57,4 +56,4 @@
         </MudItem>
     </MudGrid>
 }
-</div>
+</ClaySearchPage>
