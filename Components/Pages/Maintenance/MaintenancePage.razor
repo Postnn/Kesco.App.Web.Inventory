@@ -7,7 +7,7 @@
 <ClayInventoryMainMenu />
 
 <div class="inventory-list-page @_draftRoot">
-    <MudText Typo="Typo.h5" Class="clay-page-title mb-2">Регламентные работы</MudText>
+    <ClayPageHeader Title="Регламентные работы" HasMenu="true" />
     @if (_sourceTimeZone is null)
     {
         <MudAlert Severity="Severity.Warning" Class="mb-2">Укажите часовой пояс источника, чтобы показать даты и включить фильтры по ним.</MudAlert>

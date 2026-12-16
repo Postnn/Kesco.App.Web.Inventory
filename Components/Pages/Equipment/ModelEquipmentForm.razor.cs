@@ -633,10 +633,14 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
         try
         {
             var url = AppendQuery(GetConfiguredUrl(key), $"search={Uri.EscapeDataString(context.SearchText)}");
+            var scope = Clayzor.Lib.Web.DBSelect.Equipment.ResourceWindowScope.Parse(new Uri(url, UriKind.Absolute));
             var result = await AdvancedSearchService.OpenAsync<ResourceLookup, int?>(url, token);
             if (result is null || !Current()) return null;
             var id = result.ContainsItem ? result.Item?.Id : result.Value;
-            var item = id is > 0 ? await ResourceSource.GetByIdAsync(id, token) : null;
+            var item = id is > 0 ? await ResourceSource.ResolveChoiceAsync(id.Value, scope, token) : null;
+            if (!Current()) return null;
+            if (item != null && (await Employee.GetCurrentAsync(Db, await ReadPrincipalAsync(), token))?.Id != actor.Id)
+                item = null;
             if (!Current()) return null;
             if (item is null || item.Id != id)
             {
@@ -647,9 +651,10 @@ public partial class ModelEquipmentForm : IDisposable, IAsyncDisposable
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
         catch (Exception exception) when (exception is JSException or InvalidOperationException or ArgumentException or
-            Microsoft.Data.SqlClient.SqlException or TimeoutException)
+            Microsoft.Data.SqlClient.SqlException or TimeoutException or FormatException)
         {
-            if (Current()) _validationMessage = "Не удалось завершить выбор ресурса. Повторите попытку.";
+            if (Current())
+                _validationMessage = "Не удалось завершить выбор ресурса. Повторите попытку.";
             return null;
         }
     }

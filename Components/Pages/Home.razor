@@ -4,13 +4,13 @@
 
 <PageTitle>@_pageTitle</PageTitle>
 
-<div class="inventory-home">
-    @if (!HideNavigationMenu)
-    {
-        <header class="inventory-home__navigation">
-            <ClayInventoryMainMenu CurrentQueryId="CurrentQueryId" />
-        </header>
-    }
+@if (!HideNavigationMenu)
+{
+    <ClayInventoryMainMenu CurrentQueryId="CurrentQueryId" />
+}
+
+<ClaySearchPage Title="@(IsLegacyFlag(HideTitle) ? null : CurrentQueryId.HasValue ? _pageTitle : "Инвентаризация")"
+                    HasMenu="@(!HideNavigationMenu)" Class="inventory-home">
 
     @if (HasInvalidModelScope)
     {
@@ -18,7 +18,7 @@
     }
     else if (CurrentQueryId is not null)
     {
-        <section class="inventory-home__grid" aria-label="Рабочая область грида">
+        <section class="clay-search-results" aria-label="Рабочая область грида">
             <ClayGrid @key="EquipmentModelContextId" TEntity="IClayGridRow" Options="_gridOptions" TitleChanged="OnGridTitleChanged" />
         </section>
     }
@@ -29,8 +29,7 @@
     else
     {
         <MudPaper Elevation="1" Class="pa-6 inventory-home__empty">
-            <MudText Typo="Typo.h5" Class="mb-2">Инвентаризация</MudText>
             <MudText Typo="Typo.body1">Выберите запрос в меню, чтобы открыть список.</MudText>
         </MudPaper>
     }
-</div>
+</ClaySearchPage>
