@@ -2,14 +2,12 @@
 @using Clayzor.Lib.Web.Settings
 @inject ClayAppSettings AppSettings
 
-<PageTitle>@_pageTitle</PageTitle>
-
 @if (!HideNavigationMenu)
 {
     <ClayInventoryMainMenu CurrentQueryId="CurrentQueryId" />
 }
 
-<ClaySearchPage Title="@(IsLegacyFlag(HideTitle) ? null : CurrentQueryId.HasValue ? _pageTitle : "Инвентаризация")"
+<ClaySearchPage Title="@(CurrentQueryId.HasValue ? _pageTitle : "Инвентаризация")" HideTitle="@IsLegacyFlag(HideTitle)"
                     HasMenu="@(!HideNavigationMenu)" Class="inventory-home">
 
     @if (HasInvalidModelScope)
