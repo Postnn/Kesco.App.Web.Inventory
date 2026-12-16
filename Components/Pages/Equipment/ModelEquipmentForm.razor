@@ -20,7 +20,8 @@
 <PageTitle>@Title</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@ConfirmModelExternalExit" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 
-<ClayEntityForm Options="_entityFormOptions"
+<ClayEntityForm Changed="@(new ClayChangeInfo(_model?.ChangedById, _model?.ChangedByName, _model?.ChangedAt, ChangedByUrl))"
+                Options="_entityFormOptions"
                 Loading="@(_loading || _saving)"
                 LoadingText="@(_saving ? "Сохранение модели…" : "Загрузка модели…")">
     <Toolbar>
@@ -232,10 +233,4 @@
     }
 
     </ChildContent>
-    <Footer>
-        <ClayChanged ChangedById="_model?.ChangedById"
-                     ChangedByName="@_model?.ChangedByName"
-                     ChangedAt="_model?.ChangedAt"
-                     ChangedByUrl="@ChangedByUrl" />
-    </Footer>
 </ClayEntityForm>

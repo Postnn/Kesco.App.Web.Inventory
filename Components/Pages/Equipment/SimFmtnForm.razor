@@ -9,7 +9,8 @@
 <PageTitle>Информация о FMTN</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 
-<ClayEntityForm Options="@(new ClayEntityFormOptions { Class = DraftRootClass })"
+<ClayEntityForm Changed="@(_original is { } original ? new ClayChangeInfo(original.ChangedBy, original.ChangedByName, original.ChangedAt) : null)"
+                Options="@(new ClayEntityFormOptions { Class = DraftRootClass })"
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
@@ -61,10 +62,6 @@
         @if (GetPresenceTarget() is { } presenceTarget)
         {
             <ClayPresencePanel Target="presenceTarget" />
-        }
-        @if (_original is { } original)
-        {
-            <ClayChanged ChangedById="@original.ChangedBy" ChangedByName="@original.ChangedByName" ChangedAt="@original.ChangedAt" />
         }
     </Footer>
 </ClayEntityForm>

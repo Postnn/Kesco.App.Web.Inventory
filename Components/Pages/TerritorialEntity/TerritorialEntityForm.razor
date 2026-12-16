@@ -8,7 +8,8 @@
 <PageTitle>Территория</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 
-<ClayEntityForm Options="FormOptions"
+<ClayEntityForm Changed="@(Clean is { Record.Id: > 0 } saved ? new ClayChangeInfo(saved.Record.ChangedBy, saved.Record.ChangedByName, saved.Record.ChangedAt) : null)"
+                Options="FormOptions"
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
@@ -103,10 +104,6 @@
         @if (TerritoryPresence() is { } presenceTarget)
         {
             <ClayPresencePanel Target="presenceTarget" />
-        }
-        @if (Clean is { Record.Id: > 0 } saved)
-        {
-            <ClayChanged ChangedById="@saved.Record.ChangedBy" ChangedByName="@saved.Record.ChangedByName" ChangedAt="@saved.Record.ChangedAt" />
         }
     </Footer>
 </ClayEntityForm>

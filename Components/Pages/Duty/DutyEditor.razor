@@ -2,7 +2,8 @@
 @using Clayzor.Lib.Entities.Inventory
 
 <NavigationLock ConfirmExternalNavigation="@ConfirmDutyExternalExit" OnBeforeInternalNavigation="BeforeNavigationAsync" />
-<ClayEntityForm Options="_formOptions"
+<ClayEntityForm Changed="@(_original is { } row ? new ClayChangeInfo(row.ChangedById, row.ChangedByName, row.ChangedAt, EmployeeUrl(row.ChangedById)) : null)"
+                Options="_formOptions"
                 Loading="@(_loading || _busy)"
                 LoadingText="@(_busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
@@ -236,11 +237,4 @@
             </MudForm>
         }
     </ChildContent>
-    <Footer>
-        @if (_original is { } row)
-        {
-            <ClayChanged ChangedById="@row.ChangedById" ChangedByName="@row.ChangedByName"
-                         ChangedAt="@row.ChangedAt" ChangedByUrl="@EmployeeUrl(row.ChangedById)" />
-        }
-    </Footer>
 </ClayEntityForm>

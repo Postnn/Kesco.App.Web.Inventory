@@ -9,7 +9,8 @@
 
 <PageTitle>Параметры договора Билайн</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
-<ClayEntityForm Options="FormOptions"
+<ClayEntityForm Changed="@(_contract is { } changed ? new ClayChangeInfo(changed.ChangedBy, changed.ChangedByName, changed.ChangedAt, AuthorUrl(changed.ChangedBy)) : null)"
+                Options="FormOptions"
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
@@ -121,11 +122,4 @@
             </section>
         }
     </ChildContent>
-    <Footer>
-        @if (_contract is { } changed)
-        {
-            <ClayChanged ChangedById="@changed.ChangedBy" ChangedByName="@changed.ChangedByName"
-                         ChangedAt="@changed.ChangedAt" ChangedByUrl="@AuthorUrl(changed.ChangedBy)" />
-        }
-    </Footer>
 </ClayEntityForm>
