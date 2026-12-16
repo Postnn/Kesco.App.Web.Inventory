@@ -9,7 +9,8 @@
 <PageTitle>@CardTitle</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 
-<ClayEntityForm Options="FormOptions"
+<ClayEntityForm Changed="@(_saved?.Header is { } header ? new ClayChangeInfo(header.ChangedBy, header.ChangedByName, header.ChangedAt, EmployeeUrl(header.ChangedBy)) : null)"
+                Options="FormOptions"
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
@@ -95,11 +96,6 @@
         @if (GetPresenceTarget() is { } presenceTarget)
         {
             <ClayPresencePanel Target="presenceTarget" />
-        }
-        @if (_saved?.Header is { } header)
-        {
-            <ClayChanged ChangedById="header.ChangedBy" ChangedByName="@header.ChangedByName" ChangedAt="header.ChangedAt"
-                         ChangedByUrl="@EmployeeUrl(header.ChangedBy)" />
         }
     </Footer>
 </ClayEntityForm>

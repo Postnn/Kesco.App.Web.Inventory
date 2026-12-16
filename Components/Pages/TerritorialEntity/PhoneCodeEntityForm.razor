@@ -8,7 +8,8 @@
 <PageTitle>Телефонный код</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 
-<ClayEntityForm Options="FormOptions"
+<ClayEntityForm Changed="@(_original is { } original ? new ClayChangeInfo(original.ChangedBy, original.ChangedByName, original.ChangedAt) : null)"
+                Options="FormOptions"
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
@@ -102,10 +103,6 @@
         @if (PhoneCodePresence() is { } presenceTarget)
         {
             <ClayPresencePanel Target="presenceTarget" />
-        }
-        @if (_original is { } original)
-        {
-            <ClayChanged ChangedById="@original.ChangedBy" ChangedByName="@original.ChangedByName" ChangedAt="@original.ChangedAt" />
         }
     </Footer>
 </ClayEntityForm>

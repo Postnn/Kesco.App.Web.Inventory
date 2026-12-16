@@ -26,7 +26,8 @@
 <NavigationLock ConfirmExternalNavigation="@ConfirmExternalExit" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 
 <div data-draft-owner="@_draftOwner" style="display: contents" inert="@(_mainTransition || _draftAttachingInstance == _draftInstance)">
-<ClayEntityForm @key="_mainFormRevision" Options="_entityFormOptions"
+<ClayEntityForm Changed="@(new ClayChangeInfo(_model?.ChangedById, _model?.ChangedByName, _model?.ChangedAtUtc, ChangedByUrl))"
+                @key="_mainFormRevision" Options="_entityFormOptions"
                 Loading="@(_loading || _saving)"
                 LoadingText="@(_saving ? "Сохранение оборудования…" : "Загрузка формы…")">
     <Toolbar>
@@ -933,11 +934,5 @@
         }
         </div>
     </ChildContent>
-    <Footer>
-        <ClayChanged ChangedById="_model?.ChangedById"
-                     ChangedByName="@_model?.ChangedByName"
-                     ChangedAt="_model?.ChangedAtUtc"
-                     ChangedByUrl="@ChangedByUrl" />
-    </Footer>
 </ClayEntityForm>
 </div>

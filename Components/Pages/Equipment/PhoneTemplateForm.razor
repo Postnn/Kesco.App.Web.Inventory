@@ -12,7 +12,8 @@
 <PageTitle>@Title</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(IsModified || _pendingTemplateClose is not null)" OnBeforeInternalNavigation="BeforeInternalNavigationAsync" />
 
-<ClayEntityForm Options="_entityFormOptions"
+<ClayEntityForm Changed="@(new ClayChangeInfo(_model?.ChangedById, _model?.ChangedByName, _model?.ChangedAt, ChangedByUrl))"
+                Options="_entityFormOptions"
                 Loading="@(_loading || _saving || _restoreTemplateRawRequested || _restoringTemplateRaw || _editorWatchStarting)"
                 LoadingText="@(_saving ? "Сохранение шаблона…" : "Загрузка шаблона…")">
     <Toolbar>
@@ -88,10 +89,4 @@
         }
     </div>
     </ChildContent>
-    <Footer>
-        <ClayChanged ChangedById="_model?.ChangedById"
-                     ChangedByName="@_model?.ChangedByName"
-                     ChangedAt="_model?.ChangedAt"
-                     ChangedByUrl="@ChangedByUrl" />
-    </Footer>
 </ClayEntityForm>

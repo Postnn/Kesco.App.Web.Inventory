@@ -8,7 +8,8 @@
 <PageTitle>Значение атрибута пула</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@(Dirty || Busy || ConfirmedCleanupPending)" OnBeforeInternalNavigation="BeforeLocationAsync" />
 
-<ClayEntityForm Options="FormOptions"
+<ClayEntityForm Changed="@(_card?.Attribute is { } audit ? new ClayChangeInfo(audit.ChangedBy, audit.ChangedByName, audit.ChangedAt, AuthorUrl(audit.ChangedBy)) : null)"
+                Options="FormOptions"
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
@@ -56,11 +57,6 @@
         @if (!Loading && _presenceTarget is { } presenceTarget)
         {
             <ClayPresencePanel Target="presenceTarget" />
-        }
-        @if (_card?.Attribute is { } audit)
-        {
-            <ClayChanged ChangedById="@audit.ChangedBy" ChangedByName="@audit.ChangedByName"
-                         ChangedAt="@audit.ChangedAt" ChangedByUrl="@AuthorUrl(audit.ChangedBy)" />
         }
     </Footer>
 </ClayEntityForm>
