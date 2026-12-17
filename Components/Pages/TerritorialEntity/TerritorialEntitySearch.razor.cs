@@ -38,6 +38,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
 
     [Inject] private DbManager Db { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
+    [Inject] private IConfiguration Configuration { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private ClayFormWindowService WindowService { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
@@ -151,7 +152,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
             if (_disposed || generation != _generation) return;
             if (ReturnMode == "2")
             {
-                if (!TerritorialEntityRoutes.IsLocalReturn(RequestId, ReturnOrigin, Navigation.BaseUri) ||
+                if (!TerritorialEntityRoutes.IsAllowedReturn(RequestId, ReturnOrigin, Navigation.BaseUri, Configuration) ||
                     !TerritorialEntityRoutes.TrySelectedIds(SelectedIdsQuery, out var initial))
                 {
                     _message = "Некорректный запрос множественного выбора.";
@@ -185,7 +186,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
             if (ReturnMode is null && (access.TerritoryUpdate || access.TerritoryDelete))
                 actions.Add(new() { Label = access.TerritoryUpdate ? "Редактировать" : "Карточка",
                     Icon = Icons.Material.Filled.Edit, OnExecute = OpenTerritoryAsync });
-            if (ReturnMode == "1" && TerritorialEntityRoutes.IsLocalReturn(RequestId, ReturnOrigin, Navigation.BaseUri))
+            if (ReturnMode == "1" && TerritorialEntityRoutes.IsAllowedReturn(RequestId, ReturnOrigin, Navigation.BaseUri, Configuration))
                 actions.Add(new() { Label = "Выбрать значение", Icon = Icons.Material.Filled.Check,
                     OnExecute = node => IsCurrent(generation) ? ReturnAsync(node) : Task.CompletedTask });
             else if (ReturnMode == "1") _message = "Не подтверждён запрос окна выбора. Вернитесь в вызывающую форму.";
@@ -199,14 +200,15 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 StateHasChanged();
             }));
             if (_disposed || generation != _generation) return;
-            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
-            _persistView = ReturnMode is null && roots is null && query.Keys.All(key =>
-                string.Equals(key, "CLID", StringComparison.OrdinalIgnoreCase)) &&
+            var query = Clayzor.Lib.Web.Controls.Services.ClayPageQuery.Parse(new Uri(Navigation.Uri),
+                "CLID", "return", "rootids", "root", "parent", "requestId", "returnOrigin", "sharedArea", "sharedPane", "selectedids");
+            _persistView = ReturnMode is null && roots is null && query.Keys.All(key => key == "CLID") &&
                 (!query.TryGetValue("CLID", out var clid) || int.TryParse(clid, out _clid) && _clid >= 0);
             if (!_persistView)
             {
                 var contextHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes(Navigation.Uri)));
+                    System.Text.Encoding.UTF8.GetBytes(new Uri(Navigation.Uri).GetLeftPart(UriPartial.Path) +
+                        Microsoft.AspNetCore.Http.QueryString.Create(query))));
                 _windowViewKey = $"territory-view:{CurrentUser.Id}:{contextHash}";
             }
             if (ReturnMode is null && (SharedArea is not null || SharedPane is not null))
@@ -462,7 +464,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private async Task ReturnMultipleAsync()
     {
         if (_returning || _changingSelection || _selectionStorageKey is null || ReturnMode != "2" ||
-            !TerritorialEntityRoutes.IsLocalReturn(RequestId, ReturnOrigin, Navigation.BaseUri)) return;
+            !TerritorialEntityRoutes.IsAllowedReturn(RequestId, ReturnOrigin, Navigation.BaseUri, Configuration)) return;
         var ids = _checked.ToArray();
         var generation = _generation;
         _returning = true;
@@ -533,7 +535,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private async Task ReturnAsync(ClayTreeNode node)
     {
         if (_returning || ReturnMode != "1" || node.RawId is not int id || id <= 0 ||
-            !TerritorialEntityRoutes.IsLocalReturn(RequestId, ReturnOrigin, Navigation.BaseUri)) return;
+            !TerritorialEntityRoutes.IsAllowedReturn(RequestId, ReturnOrigin, Navigation.BaseUri, Configuration)) return;
         var generation = _generation;
         _returning = true;
         try

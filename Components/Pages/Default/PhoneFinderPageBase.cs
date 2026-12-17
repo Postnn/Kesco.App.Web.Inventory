@@ -1,3 +1,4 @@
+using Clayzor.Lib.Web.Controls.Services;
 using Clayzor.Lib.DALC;
 using Clayzor.Lib.Entities.Inventory;
 using Clayzor.Lib.Web.Controls.Components.Filter;
@@ -27,6 +28,7 @@ public abstract class PhoneFinderPageBase<TRow, TKey> : ComponentBase, IDisposab
     private readonly HashSet<TKey> _unavailable = [];
 
     [Inject] protected DbManager Db { get; set; } = null!;
+    [Inject] private IConfiguration Configuration { get; set; } = null!;
     [Inject] protected NavigationManager Navigation { get; set; } = null!;
     [Inject] protected IJSRuntime JS { get; set; } = null!;
     [Inject] protected AuthenticationStateProvider Authentication { get; set; } = null!;
@@ -55,7 +57,7 @@ public abstract class PhoneFinderPageBase<TRow, TKey> : ComponentBase, IDisposab
     protected bool CanChoose => IsModernReturn && CurrentUser is not null && _readCurrent && !Loading && !(_returning || _sent);
     protected bool CanChooseRow(TRow row) => CanChoose && !_unavailable.Contains(GetKey(row));
     private bool IsModernReturn => ReturnMode == "1" && LegacyMode is null && Guid.TryParseExact(RequestId, "N", out _) &&
-        string.Equals(ReturnOrigin, new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+        ClayReturnOrigins.Allows(new Uri(Navigation.BaseUri), ReturnOrigin, ClayReturnOrigins.For(Configuration, "Inventory"));
     protected ClayGridOptions Options { get; private set; } = null!;
     protected ClayToolbarButtonOptions CancelOptions { get; } = new() { Text = "Отмена", Icon = Icons.Material.Filled.Close, Title = "Закрыть окно выбора" };
     protected ClayToolbarButtonOptions RetryOptions { get; } = new() { Text = "Повторить", Icon = Icons.Material.Filled.Refresh, Title = "Повторить загрузку" };

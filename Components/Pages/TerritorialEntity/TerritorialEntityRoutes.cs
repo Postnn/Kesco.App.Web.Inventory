@@ -1,3 +1,4 @@
+using Clayzor.Lib.Web.Controls.Services;
 using System.Globalization;
 using Clayzor.Lib.Entities;
 using Clayzor.Lib.Entities.TerritorialEntity;
@@ -25,10 +26,10 @@ public static class TerritorialEntityRoutes
     /// <summary>Проверяет положительный идентификатор записи без локализованных разделителей.</summary>
     public static bool TryPositiveId(string? id, out int value) => TryTerritoryId(id, out value) && value > 0;
 
-    /// <summary>Разрешает callback только с действительным requestId и точным origin приложения.</summary>
-    public static bool IsLocalReturn(string? requestId, string? returnOrigin, string baseUrl) =>
+    /// <summary>Проверяет идентификатор вызова и адрес возврата по настройкам ClaySelect.</summary>
+    public static bool IsAllowedReturn(string? requestId, string? returnOrigin, string baseUrl, IConfiguration config) =>
         Guid.TryParseExact(requestId, "N", out _) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var origin) &&
-        string.Equals(returnOrigin, origin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+        ClayReturnOrigins.Allows(origin, returnOrigin, ClayReturnOrigins.For(config, "Inventory"));
 
     /// <summary>Читает rootids, root, parent в порядке приоритета, отвергая повреждённый scope.</summary>
     public static bool TryRoots(string? rootids, string? root, string? parent, out IReadOnlyList<int>? roots)
