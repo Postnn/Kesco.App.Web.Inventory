@@ -28,7 +28,7 @@
             }
             @if (TelDraft?.Error is { } message)
             {
-                <MudAlert Severity="Severity.Error">@message</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@message" />
             }
         </ClayEditorFocusScope>
     </DialogContent>

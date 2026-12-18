@@ -82,13 +82,11 @@
         <div style="display: contents" inert="@(MainCloseInProgress || _mainDraftCancelled)">
         @if (_notFound)
         {
-            <MudAlert Severity="Severity.Warning">Оборудование с указанным идентификатором не найдено.</MudAlert>
+            <ClayAlert Severity="Severity.Warning">Оборудование с указанным идентификатором не найдено.</ClayAlert>
         }
         else if (_loadError is not null)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">
-                @_loadError
-            </MudAlert>
+            <ClayAlert Severity="Severity.Error" Class="mb-2" Message="@_loadError" />
             <div class="mb-3">
                 <ClayToolbarButton Options="_refreshOptions" OnClick="RetryLoadAsync" />
             </div>
@@ -98,9 +96,9 @@
             <ClayPresencePanel Target="@GetPresenceTarget()" />
             if (!_canEdit)
             {
-                <MudAlert Severity="Severity.Warning" Class="mb-3">
+                <ClayAlert Severity="Severity.Warning" Class="mb-3">
                     Для изменения оборудования требуется роль «Специалист по инвентаризации оборудования» (43).
-                </MudAlert>
+                </ClayAlert>
             }
             if (!string.IsNullOrWhiteSpace(_warningMessage))
             {
@@ -126,22 +124,22 @@
             }
             if (!string.IsNullOrWhiteSpace(_draftStorageError))
             {
-                <MudAlert Severity="Severity.Warning" Class="mb-3">@_draftStorageError</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Class="mb-3" Message="@_draftStorageError" />
             }
             if (_mainRawRestorePending)
             {
-                <MudAlert Severity="Severity.Warning" Class="mb-3">
+                <ClayAlert Severity="Severity.Warning" Class="mb-3">
                     Восстановлена только часть ввода основной формы. Остальные значения сохранены.
-                </MudAlert>
+                </ClayAlert>
             }
             if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
-                <MudAlert Severity="Severity.Error" Class="mb-3">
+                <ClayAlert Severity="Severity.Error" Class="mb-3" ContentKey="@_validationMessage">
                     @foreach (var line in _validationMessage.Split('\n'))
                     {
                         <div>@line</div>
                     }
-                </MudAlert>
+                </ClayAlert>
             }
 
             @if (_upsLinks.Count > 0 && !HideNetworkAndUps)
@@ -354,9 +352,9 @@
                                             Options="_phoneOptions" />
                                 @if (ShowHotelPhoneWarning)
                                 {
-                                    <MudAlert Severity="Severity.Warning" Class="mt-2">
+                                    <ClayAlert Severity="Severity.Warning" Class="mt-2">
                                         На телефонном аппарате, расположенном в номере гостиницы, может быть только один телефонный номер.
-                                    </MudAlert>
+                                    </ClayAlert>
                                 }
                             </div>
                             </ClayField>

@@ -29,7 +29,7 @@
     <ChildContent>
         @if (_windowNotice is not null)
         {
-            <MudAlert Severity="Severity.Warning">@_windowNotice</MudAlert>
+            <ClayAlert Severity="Severity.Warning" Message="@_windowNotice" />
         }
         @if (_loadError is not null)
         {
@@ -43,7 +43,7 @@
         }
         else if (_notFound)
         {
-            <MudAlert Severity="Severity.Warning">Порт локальной сети с указанным идентификатором не найден.</MudAlert>
+            <ClayAlert Severity="Severity.Warning">Порт локальной сети с указанным идентификатором не найден.</ClayAlert>
         }
         else if (_model is not null)
         {
@@ -54,30 +54,30 @@
             var baseline = _loaded && _model.Id == Id && CurrentUser is not null ? _originalSnapshot : null;
             if (CurrentUser is null)
             {
-                <MudAlert Severity="Severity.Warning">Текущий пользователь не определён. Изменение и перезапуск PoE запрещены.</MudAlert>
+                <ClayAlert Severity="Severity.Warning">Текущий пользователь не определён. Изменение и перезапуск PoE запрещены.</ClayAlert>
             }
             @if (CurrentInputErrors is { Count: > 0 } errors)
             {
-                <MudAlert Severity="Severity.Error" data-testid="net-validation-summary">
+                <ClayAlert Severity="Severity.Error" data-testid="net-validation-summary" ContentKey="@(string.Join("\n", errors))">
                     <strong>Неверно заполнены поля</strong>
                     <ul>@foreach (var error in errors) { <li>@error</li> }</ul>
                     <div>Запись не может быть сохранена.</div>
-                </MudAlert>
+                </ClayAlert>
             }
             @if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
-                <MudAlert Severity="Severity.Error">@_validationMessage</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@_validationMessage" />
             }
             @if (!string.IsNullOrWhiteSpace(_parentRefreshWarning))
             {
-                <MudAlert Severity="Severity.Warning">@_parentRefreshWarning</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Message="@_parentRefreshWarning" />
             }
             @if (_operationNotice is not null || _observedOutcome is not null)
             {
                 <section aria-label="Состояние записи" data-testid="net-operation-journal">
                     @if (_operationNotice is not null)
                     {
-                        <MudAlert Severity="Severity.Warning">@_operationNotice</MudAlert>
+                        <ClayAlert Severity="Severity.Warning" Message="@_operationNotice" />
                         <ClayToolbarButton Options="RetryDraftStorageOptions" Disabled="@(!CanInspectOperation)" OnClick="RetryDraftStorageAsync" />
                     }
                     @if (_observedOutcome is not null)
@@ -202,7 +202,7 @@
                     </div>
                     @if (!string.IsNullOrWhiteSpace(_linkError))
                     {
-                        <MudAlert Severity="Severity.Warning">@_linkError</MudAlert>
+                        <ClayAlert Severity="Severity.Warning" Message="@_linkError" />
                     }
                 </MudItem>
                 <MudItem xs="12" md="6" Class="equipment-ins-fields">
@@ -219,7 +219,7 @@
                     </div>
                     @if (ShowCompanyMismatch)
                     {
-                        <MudAlert Severity="Severity.Error">Компания сотрудника: @CompanyMismatchName</MudAlert>
+                        <ClayAlert Severity="Severity.Error" ContentKey="@CompanyMismatchName">Компания сотрудника: @CompanyMismatchName</ClayAlert>
                     }
                     <div class="equipment-ins-description">
                         <ClayFieldChange Changed="@(baseline is not null && _model.PersonCustomerId != baseline.CustomerId)" WatchLookupRaw="@(baseline is not null)">
@@ -272,7 +272,7 @@
                     </ClayFieldChange>
                     @if (ShowExpiredWarning)
                     {
-                        <MudAlert Severity="Severity.Error">просрочено</MudAlert>
+                        <ClayAlert Severity="Severity.Error">просрочено</ClayAlert>
                     }
                 </MudItem>
             </MudGrid>

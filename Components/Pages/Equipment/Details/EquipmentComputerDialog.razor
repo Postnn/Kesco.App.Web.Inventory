@@ -14,16 +14,16 @@
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_loadError))
             {
-                <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@_loadError" />
             }
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">
+                <ClayAlert Severity="Severity.Error" ContentKey="@_error">
                     @foreach (var line in _error.Split('\n'))
                     {
                         <div>@line</div>
                     }
-                </MudAlert>
+                </ClayAlert>
             }
             <div class="equipment-ins-row">
                 <ClayField Options="_ramFieldOptions">

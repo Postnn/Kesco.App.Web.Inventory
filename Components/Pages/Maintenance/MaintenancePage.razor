@@ -10,11 +10,11 @@
     <ClayPageHeader Title="Регламентные работы" HasMenu="true" />
     @if (_sourceTimeZone is null)
     {
-        <MudAlert Severity="Severity.Warning" Class="mb-2">Укажите часовой пояс источника, чтобы показать даты и включить фильтры по ним.</MudAlert>
+        <ClayAlert Severity="Severity.Warning" Class="mb-2">Укажите часовой пояс источника, чтобы показать даты и включить фильтры по ним.</ClayAlert>
     }
     @if (_message is not null)
     {
-        <MudAlert Severity="@_messageSeverity" Class="mb-2">@_message</MudAlert>
+        <ClayAlert Severity="@_messageSeverity" Class="mb-2" Message="@_message" />
     }
     @if (_loadFailed && !IsBusy)
     {

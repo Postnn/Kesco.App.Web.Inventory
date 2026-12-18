@@ -13,7 +13,7 @@
         <ClayFormActions Form="InventoryFormHelp.Equipment" />
         @if (!IsCurrent())
         {
-            <MudAlert Severity="Severity.Warning">Карточка оборудования изменилась. Откройте историю повторно.</MudAlert>
+            <ClayAlert Severity="Severity.Warning">Карточка оборудования изменилась. Откройте историю повторно.</ClayAlert>
         }
         else if (_loading)
         {

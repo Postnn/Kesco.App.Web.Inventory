@@ -44,11 +44,11 @@
         </ClayEditorFocusScope>
         @if (!string.IsNullOrWhiteSpace(_errorMessage))
         {
-            <MudAlert Severity="Severity.Error" Class="mt-2">@_errorMessage</MudAlert>
+            <ClayAlert Severity="Severity.Error" Class="mt-2" Message="@_errorMessage" />
         }
         @if (TelDraft?.Error is { } message)
         {
-            <MudAlert Severity="Severity.Error">@message</MudAlert>
+            <ClayAlert Severity="Severity.Error" Message="@message" />
         }
     </DialogContent>
     <DialogActions>

@@ -22,19 +22,19 @@
         <div data-draft-scope="@DraftScope">
         @if (BaselineError is not null)
         {
-            <MudAlert Severity="Severity.Warning">@BaselineError</MudAlert>
+            <ClayAlert Severity="Severity.Warning" Message="@BaselineError" />
         }
         @if (!string.IsNullOrWhiteSpace(_error))
         {
-            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            <ClayAlert Severity="Severity.Error" Message="@_error" />
         }
         @if (_missingServer)
         {
-            <MudAlert Severity="Severity.Warning">Не указано оборудование</MudAlert>
+            <ClayAlert Severity="Severity.Warning">Не указано оборудование</ClayAlert>
         }
         @if (Servers.Any(item => !IsComputer(item)))
         {
-            <MudAlert Severity="Severity.Info">Признак «Выключение настроено» доступен только для компьютеров. Для другого оборудования значение доступно только для чтения.</MudAlert>
+            <ClayAlert Severity="Severity.Info">Признак «Выключение настроено» доступен только для компьютеров. Для другого оборудования значение доступно только для чтения.</ClayAlert>
         }
         <div class="equipment-ins-row">
             <ClaySelect TItem="UpsEquipmentLookup" TValue="int?"

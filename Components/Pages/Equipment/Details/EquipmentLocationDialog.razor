@@ -21,7 +21,7 @@
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@_error" />
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(LocationId), LocationId)" WatchLookupRaw="true">
@@ -36,14 +36,14 @@
             </div>
             @if (_advisoryError is not null)
             {
-                <MudAlert Severity="Severity.Warning">@_advisoryError</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Message="@_advisoryError" />
             }
             @if (_advisories.Count > 0)
             {
-                <MudAlert Severity="Severity.Info">
+                <ClayAlert Severity="Severity.Info" ContentKey="@(string.Join("\n", _advisories.Select(item => item.DisplayText)))">
                     На этом рабочем месте уже находится другое оборудование этой группы:
                     @string.Join("; ", _advisories.Select(item => item.DisplayText)).
-                </MudAlert>
+                </ClayAlert>
             }
             <div class="equipment-ins-row">
                 <ClayDateTime @bind-Date="FromDate" @bind-Time="FromTime" Options="_fromOptions"

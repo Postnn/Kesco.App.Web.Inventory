@@ -11,7 +11,7 @@
 }
 @if (_error is not null)
 {
-    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+    <ClayAlert Severity="Severity.Error" Message="@_error" />
     <MudButton OnClick="RetryTypesAsync" Color="Color.Primary" Disabled="@_loading">
         @(_failedTypesQuery is null ? "Повторить загрузку" : "Повторить запрос")
     </MudButton>

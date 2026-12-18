@@ -50,7 +50,7 @@
         @if (_telJournalNotice is not null)
         {
             <section aria-label="Журнал записи и АТС" data-testid="tel-write-journal">
-                <MudAlert Severity="Severity.Warning">@_telJournalNotice</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Message="@_telJournalNotice" />
                 @if (CanRetryAts)
                 {
                     <ClayToolbarButton Options="RetryAtsOptions" Disabled="@IsTelJournalInteractionBlocked"
@@ -63,20 +63,20 @@
         @if (_telInputNotice is not null)
         {
             <section aria-label="Восстановление ввода номера" data-testid="tel-editor-draft">
-                <MudAlert Severity="Severity.Warning">@_telInputNotice</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Message="@_telInputNotice" />
             </section>
         }
         @if (_loadError is not null)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">
+            <ClayAlert Severity="Severity.Error" Class="mb-2" ContentKey="@_loadError">
                 @_loadError
                 <ClayInlineErrorDetails Text="@_loadErrorDetails" />
-            </MudAlert>
+            </ClayAlert>
             <ClayToolbarButton Options="_retryOptions" Disabled="@_loading" OnClick="RetryLoadAsync" />
         }
         else if (_notFound)
         {
-            <MudAlert Severity="Severity.Warning">Телефонный номер с указанным идентификатором не найден или недоступен.</MudAlert>
+            <ClayAlert Severity="Severity.Warning">Телефонный номер с указанным идентификатором не найден или недоступен.</ClayAlert>
         }
         else if (_model is not null)
         {
@@ -87,23 +87,21 @@
             }
             if (!_canEdit)
             {
-                <MudAlert Severity="Severity.Warning" Class="mb-2">Для изменения телефонного номера требуется роль 43.</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Class="mb-2">Для изменения телефонного номера требуется роль 43.</ClayAlert>
             }
             @if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
                 <div data-tel-validation-summary tabindex="-1">
-                    <MudAlert Severity="Severity.Error" Class="mb-2">
-                        @_validationMessage
-                    </MudAlert>
+                    <ClayAlert Severity="Severity.Error" Class="mb-2" Message="@_validationMessage" />
                 </div>
             }
             @if (!string.IsNullOrWhiteSpace(_warningMessage))
             {
-                <MudAlert Severity="Severity.Warning" Class="mb-2">@_warningMessage</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Class="mb-2" Message="@_warningMessage" />
             }
             @if (!string.IsNullOrWhiteSpace(_informationMessage))
             {
-                <MudAlert Severity="Severity.Info" Class="mb-2">@_informationMessage</MudAlert>
+                <ClayAlert Severity="Severity.Info" Class="mb-2" Message="@_informationMessage" />
             }
             <MudForm @ref="_form">
                 <ClayEditorFocusScope @key="(Id, CopyId)" Label="Поля телефонного номера" Ready="@TelFocusReady" AdvanceOnEnter="true">

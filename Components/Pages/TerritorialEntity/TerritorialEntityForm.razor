@@ -38,15 +38,15 @@
         }
         @if (Validation.Count > 0)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">
+            <ClayAlert Severity="Severity.Error" Class="mb-2" ContentKey="@(string.Join("\n", Validation))">
                 <strong>Неверно заполнены поля</strong>
                 <ul>@foreach (var error in Validation) { <li>@error</li> }</ul>
                 <div>Запись не может быть сохранена.</div>
-            </MudAlert>
+            </ClayAlert>
         }
         @if (Clean?.Record.Id is int savedId && savedId > 0 && ExportUrl(savedId) is null)
         {
-            <MudAlert Severity="Severity.Info" Class="mb-2">Экспорт в 1С недоступен. Не настроен адрес экспорта.</MudAlert>
+            <ClayAlert Severity="Severity.Info" Class="mb-2">Экспорт в 1С недоступен. Не настроен адрес экспорта.</ClayAlert>
         }
         @if (Draft is { } draft)
         {

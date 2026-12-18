@@ -52,11 +52,11 @@
         }
         @if (Validation.Count > 0)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">
+            <ClayAlert Severity="Severity.Error" Class="mb-2" ContentKey="@(string.Join("\n", Validation))">
                 <strong>Неверно заполнены поля</strong>
                 <ul>@foreach (var error in Validation) { <li>@error</li> }</ul>
                 <div>Запись не может быть сохранена.</div>
-            </MudAlert>
+            </ClayAlert>
         }
         @if (Draft is { } draft)
         {
@@ -77,7 +77,7 @@
                     }
                     @if (_territoryConflict)
                     {
-                        <MudAlert Severity="Severity.Warning">Сохранённая территория больше не входит в список допустимых. Выберите действующую территорию перед сохранением.</MudAlert>
+                        <ClayAlert Severity="Severity.Warning">Сохранённая территория больше не входит в список допустимых. Выберите действующую территорию перед сохранением.</ClayAlert>
                     }
                     <ClayFieldChange Changed="@(Editable && !_codeOptions.ReadOnly && !_codeOptions.Disabled && baseline is not null && draft.Code != baseline.Code)"
                                      RawBaseline="@(Editable ? baseline?.Code : null)">

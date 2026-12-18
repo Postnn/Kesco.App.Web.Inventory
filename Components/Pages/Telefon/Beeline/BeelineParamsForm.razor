@@ -26,18 +26,18 @@
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Параметры договора Билайн</MudText>
         @if (Message is not null)
         {
-            <MudAlert Severity="@MessageSeverity" Class="mb-2">
+            <ClayAlert Severity="@MessageSeverity" Class="mb-2" ContentKey="@Message">
                 @if (Message == NoEquipment) { <strong>Сообщение</strong> }
                 <div>@Message</div>
-            </MudAlert>
+            </ClayAlert>
         }
         @if (Validation.Count != 0)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">
+            <ClayAlert Severity="Severity.Error" Class="mb-2" ContentKey="@(string.Join("\n", Validation))">
                 <strong>Неверно заполнены поля</strong>
                 <ul>@foreach (var error in Validation) { <li>@error</li> }</ul>
                 <div>Запись не может быть сохранена.</div>
-            </MudAlert>
+            </ClayAlert>
         }
         @if (GetPresenceTarget() is { } presenceTarget)
         {
@@ -47,11 +47,11 @@
         {
             @if (_zones.Length == 0)
             {
-                <MudAlert Severity="Severity.Error" Class="mb-2">Список Time Zone не настроен. Сохранение недоступно.</MudAlert>
+                <ClayAlert Severity="Severity.Error" Class="mb-2">Список Time Zone не настроен. Сохранение недоступно.</ClayAlert>
             }
             else if (!string.IsNullOrEmpty(draft.TimeZone) && !_zones.Contains(draft.TimeZone, StringComparer.Ordinal))
             {
-                <MudAlert Severity="Severity.Warning" Class="mb-2">Сохранённый Time Zone отсутствует в списке. Для записи выберите настроенный вариант.</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Class="mb-2">Сохранённый Time Zone отсутствует в списке. Для записи выберите настроенный вариант.</ClayAlert>
             }
 
             var baseline = AcceptedDraftBaseline;

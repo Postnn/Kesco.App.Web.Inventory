@@ -19,11 +19,11 @@
         <ClayEditorFocusScope @key="ScopedInputVersion" Label="SIM-карта" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && _ready && !_loading && !_readinessInFlight && _loadError is null && !_versionConflict)" Inert="@EditorInputLocked" AdvanceOnEnter="true">
             @if (!string.IsNullOrWhiteSpace(_loadError))
             {
-                <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@_loadError" />
             }
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@_error" />
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(PhoneNumber), PhoneNumber)" RawBaseline="@OpeningFieldText(nameof(PhoneNumber))">
@@ -64,11 +64,11 @@
             </div>
             @if (!string.IsNullOrWhiteSpace(_personalDataAdvisoryError))
             {
-                <MudAlert Severity="Severity.Error">@_personalDataAdvisoryError</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@_personalDataAdvisoryError" />
             }
             @if (!string.IsNullOrWhiteSpace(_personalDataAdvisory))
             {
-                <MudAlert Severity="Severity.Warning">@_personalDataAdvisory</MudAlert>
+                <ClayAlert Severity="Severity.Warning" Message="@_personalDataAdvisory" />
             }
             <div class="equipment-ins-row equipment-ins-secrets">
                 <ClayTextBox @bind-Value="Secrets.Pin" Options="_pinOptions" />

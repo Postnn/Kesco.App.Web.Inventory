@@ -12,7 +12,7 @@
 
     @if (HasInvalidModelScope)
     {
-        <MudAlert Severity="Severity.Warning">Некорректный код модели оборудования.</MudAlert>
+        <ClayAlert Severity="Severity.Warning">Некорректный код модели оборудования.</ClayAlert>
     }
     else if (CurrentQueryId is not null)
     {
@@ -22,7 +22,7 @@
     }
     else if (HasInvalidQueryId)
     {
-        <MudAlert Severity="Severity.Warning">Некорректный код запроса. Выберите пункт меню.</MudAlert>
+        <ClayAlert Severity="Severity.Warning">Некорректный код запроса. Выберите пункт меню.</ClayAlert>
     }
     else
     {

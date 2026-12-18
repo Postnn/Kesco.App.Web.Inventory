@@ -28,17 +28,17 @@
     <ChildContent>
         @if (Message is not null)
         {
-            <MudAlert Severity="@(Message == _writeFailureMessage ? Severity.Error : Severity.Warning)" Class="mb-2">@Message</MudAlert>
+            <ClayAlert Severity="@(Message == _writeFailureMessage ? Severity.Error : Severity.Warning)" Class="mb-2" Message="@Message" />
         }
         @if (Validation.Count > 0)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">
+            <ClayAlert Severity="Severity.Error" Class="mb-2" ContentKey="@(string.Join("\n", Validation))">
                 <strong>Неверно заполнены поля</strong>
                 <ul>
                     @foreach (var error in Validation) { <li>@error</li> }
                 </ul>
                 <div>Запись не может быть сохранена.</div>
-            </MudAlert>
+            </ClayAlert>
         }
         @if (Draft is { } draft)
         {

@@ -31,15 +31,15 @@
 }
 @if (FiltersChanged || _previousResult)
 {
-    <MudAlert Severity="Severity.Info" Class="my-2">
+    <ClayAlert Severity="Severity.Info" Class="my-2" ContentKey="@FiltersChanged">
         @(FiltersChanged ? "Отчёт показан для предыдущих параметров." : "Показан предыдущий результат отчёта.")
-    </MudAlert>
+    </ClayAlert>
 }
 @if (HasSectionErrors)
 {
-    <MudAlert Severity="@(AllSectionsFailed ? Severity.Error : Severity.Warning)" Class="my-2">
+    <ClayAlert Severity="@(AllSectionsFailed ? Severity.Error : Severity.Warning)" Class="my-2" ContentKey="@AllSectionsFailed">
         @(AllSectionsFailed ? "Не удалось получить данные ни одного выбранного раздела." : "Отчёт сформирован частично.")
-    </MudAlert>
+    </ClayAlert>
 }
 
 @foreach (var section in _sections)

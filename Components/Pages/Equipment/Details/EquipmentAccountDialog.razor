@@ -20,7 +20,7 @@
         <ClayEditorFocusScope @key="ScopedInputVersion" Label="Учётная запись" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && !_loading && !_readinessInFlight && !_readFailed)" Inert="@EditorInputLocked" AdvanceOnEnter="true">
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@_error" />
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@IsFieldChanged(nameof(Login), Login)" RawBaseline="@OpeningFieldText(nameof(Login))">

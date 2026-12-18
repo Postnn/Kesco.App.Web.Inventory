@@ -22,9 +22,9 @@
         }
         @if (_journalSaveFailed)
         {
-            <MudAlert Severity="Severity.Warning" Class="mb-2">
+            <ClayAlert Severity="Severity.Warning" Class="mb-2">
                 Не удалось сохранить журнал. Текущие результаты видны в этом окне.
-            </MudAlert>
+            </ClayAlert>
         }
         <div @ref="_journal" role="log" aria-label="Результаты проверки" aria-live="polite" tabindex="0" class="overflow-auto">
             @foreach (var line in _lines)

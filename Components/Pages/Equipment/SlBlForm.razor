@@ -21,12 +21,12 @@
         {
             <ClayPresencePanel Target="presenceTarget" />
         }
-        @if (_error is not null) { <MudAlert Class="mb-2" Severity="@(_error == VerifiedMessage ? Severity.Success : Severity.Warning)">@_error</MudAlert> }
+        @if (_error is not null) { <ClayAlert Class="mb-2" Severity="@(_error == VerifiedMessage ? Severity.Success : Severity.Warning)" Message="@_error" /> }
         @if (_rawPending)
         {
-            <MudAlert Class="mb-2" Severity="Severity.Warning" data-testid="slbl-input-readiness">
+            <ClayAlert Class="mb-2" Severity="Severity.Warning" data-testid="slbl-input-readiness" ContentKey="@_rawFailed">
                 @(_rawFailed ? "Не удалось восстановить ввод." : "Часть ввода ожидает восстановления.")
-            </MudAlert>
+            </ClayAlert>
         }
         @if (_comparison is { } comparison)
         {
@@ -45,7 +45,7 @@
         }
         @if (CurrentUser is not null && _source is not null)
         {
-            @if (_kind.HasValue && !_available) { <MudAlert Class="mb-2" Severity="Severity.Info">Для выбранного списка доступна подготовка черновика. Право синхронизации не подтверждено.</MudAlert> }
+            @if (_kind.HasValue && !_available) { <ClayAlert Class="mb-2" Severity="Severity.Info">Для выбранного списка доступна подготовка черновика. Право синхронизации не подтверждено.</ClayAlert> }
             <ClayEditorFocusScope @key="_draftInstance" Label="Почтовые списки" Ready="@SlBlFocusReady" AdvanceOnEnter="true">
             <div class="d-flex flex-column gap-2" inert="@(_busy || _uncertain || CompletionPending || _pendingDraftClose is not null || _editorClosed)" data-draft-scope="main" @ref="_editorScope">
                 <ClaySelect TItem="SlBlAddress" TValue="string" DataSource="_source" Options="AddressOptions"
@@ -64,11 +64,11 @@
                     </ClayFieldChange>
                     @if (Dirty && SlBlData.Validate(_text) is { } validation)
                     {
-                        <MudAlert Severity="Severity.Error">@validation</MudAlert>
+                        <ClayAlert Severity="Severity.Error" Message="@validation" />
                     }
                     @if (_differences is { } differences)
                     {
-                        <MudAlert Severity="@(_partialIntent is null ? Severity.Info : Severity.Warning)">
+                        <ClayAlert Severity="@(_partialIntent is null ? Severity.Info : Severity.Warning)" ContentKey="@differences">
                             @if (differences.NotDeleted.Length > 0)
                             {
                                 <div>@(_partialIntent is null ? "Сохраненные записи, которых нет в черновике" : "Сохраненные записи, которые не удалось удалить"): @differences.NotDeleted</div>
@@ -77,7 +77,7 @@
                             {
                                 <div>@(_partialIntent is null ? "Новые записи, которых нет в сохранённом списке" : "Новые записи, которые не удалось сохранить"): @differences.NotSaved</div>
                             }
-                        </MudAlert>
+                        </ClayAlert>
                     }
                 }
             </div>

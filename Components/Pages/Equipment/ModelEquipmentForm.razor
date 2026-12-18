@@ -36,31 +36,31 @@
 
     @if (!string.IsNullOrWhiteSpace(_validationMessage))
     {
-        <MudAlert Severity="Severity.Error" Class="mb-3">
+        <ClayAlert Severity="Severity.Error" Class="mb-3" ContentKey="@_validationMessage">
             @foreach (var line in _validationMessage.Split('\n'))
             {
                 <div>@line</div>
             }
-        </MudAlert>
+        </ClayAlert>
     }
     @if (_inputNotice is not null)
     {
         <section aria-label="Состояние ввода модели" data-testid="model-editor-draft">
-            <MudAlert Severity="Severity.Warning">@_inputNotice</MudAlert>
+            <ClayAlert Severity="Severity.Warning" Message="@_inputNotice" />
         </section>
     }
     @if (_notFound)
     {
-        <MudAlert Severity="Severity.Warning">Модель оборудования с указанным идентификатором не найдена.</MudAlert>
+        <ClayAlert Severity="Severity.Warning">Модель оборудования с указанным идентификатором не найдена.</ClayAlert>
     }
     else if (_model is not null)
     {
         <ClayPresencePanel Target="@GetPresenceTarget()" />
         if (!_canEdit)
         {
-            <MudAlert Severity="Severity.Warning" Class="mb-3">
+            <ClayAlert Severity="Severity.Warning" Class="mb-3">
                 Для изменения модели требуется роль «Специалист по инвентаризации оборудования» (43).
-            </MudAlert>
+            </ClayAlert>
         }
 
         <MudForm @key="_editorRenderVersion" @ref="_form">

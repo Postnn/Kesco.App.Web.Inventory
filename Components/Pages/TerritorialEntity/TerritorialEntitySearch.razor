@@ -26,7 +26,7 @@
 }
 @if (_treeRefreshError is not null)
 {
-    <MudAlert Severity="Severity.Warning" Class="mb-2">@_treeRefreshError</MudAlert>
+    <ClayAlert Severity="Severity.Warning" Class="mb-2" Message="@_treeRefreshError" />
 }
 @if (_treeOptions is not null && _source is not null)
 {
@@ -79,7 +79,7 @@
                     </div>
                     @if (_paneRefreshError is not null)
                     {
-                        <MudAlert Severity="Severity.Warning" Class="mb-2">@_paneRefreshError</MudAlert>
+                        <ClayAlert Severity="Severity.Warning" Class="mb-2" Message="@_paneRefreshError" />
                     }
                     <ClayGrid @key="_gridKey" @ref="_metadataGrid" TEntity="IClayGridRow" Options="_gridOptions" />
                 </section>

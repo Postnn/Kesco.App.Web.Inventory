@@ -20,7 +20,7 @@
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+                <ClayAlert Severity="Severity.Error" Message="@_error" />
             }
             @if (Mode == EquipmentResponsibleDialogMode.Withdraw)
             {
@@ -45,7 +45,7 @@
                     </ClayFieldChange>
                     @if (EmployeeId == _employeeNoticeId && _employeeNotice is not null)
                     {
-                        <MudAlert Severity="Severity.Error">@_employeeNotice</MudAlert>
+                        <ClayAlert Severity="Severity.Error" Message="@_employeeNotice" />
                     }
                 </div>
                 <div class="equipment-ins-row">
@@ -241,9 +241,9 @@
     private RenderFragment DateNotice(bool changed, DateTime? day, TimeSpan? time) => @<text>
         @if (changed && day is { } date && date.Date.Add(time ?? TimeSpan.Zero) is var value && value != Now)
         {
-            <MudAlert Severity="@(value > Now ? Severity.Error : Severity.Info)">
+            <ClayAlert Severity="@(value > Now ? Severity.Error : Severity.Info)" ContentKey="@value">
                 @(value > Now ? "дата/время больше текущего" : "дата меньше текущей")
-            </MudAlert>
+            </ClayAlert>
         }
     </text>;
 

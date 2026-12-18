@@ -9,7 +9,7 @@
     {
         <ClayToolbar><ClayToolbarButton Options="CancelOptions" Disabled="@(!CanClose)" OnClick="CloseAsync" /></ClayToolbar>
     }
-    @if (ReturnMessage is not null) { <MudAlert Severity="Severity.Info" Class="mb-2">@ReturnMessage</MudAlert> }
+    @if (ReturnMessage is not null) { <ClayAlert Severity="Severity.Info" Class="mb-2" Message="@ReturnMessage" /> }
     @if (Error is not null)
     {
         <MudAlert Severity="@ErrorSeverity" Class="mb-2">

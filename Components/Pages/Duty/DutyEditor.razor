@@ -22,17 +22,17 @@
         <ClayPresencePanel Target="@GetPresenceTarget()" />
         @if (_validationError is not null)
         {
-            <MudAlert Severity="Severity.Error" Class="mb-2">@_validationError</MudAlert>
+            <ClayAlert Severity="Severity.Error" Class="mb-2" Message="@_validationError" />
         }
         else if (_message is not null)
         {
-            <MudAlert Severity="Severity.Warning" Class="mb-2">@_message</MudAlert>
+            <ClayAlert Severity="Severity.Warning" Class="mb-2" Message="@_message" />
         }
         @if (_retryRaw)
         {
-            <MudAlert Severity="Severity.Warning" data-testid="duty-input-readiness">
+            <ClayAlert Severity="Severity.Warning" data-testid="duty-input-readiness" ContentKey="@_rawRestoreFailed">
                 @(_rawRestoreFailed ? "Не удалось восстановить часть ввода." : "Часть ввода ожидает восстановления.")
-            </MudAlert>
+            </ClayAlert>
         }
         @if (_conflict)
         {

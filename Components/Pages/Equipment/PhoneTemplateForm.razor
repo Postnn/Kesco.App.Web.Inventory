@@ -28,34 +28,34 @@
     <ChildContent>
     @if (_inputNotice is not null)
     {
-        <MudAlert Severity="Severity.Warning" Class="mb-3">
+        <ClayAlert Severity="Severity.Warning" Class="mb-3" ContentKey="@_inputNotice">
             <div>@_inputNotice</div>
-        </MudAlert>
+        </ClayAlert>
     }
 
     <InputFile id="phoneTemplateFile" class="phone-template-file" OnChange="LoadFileAsync" accept=".txt,.cfg,.xml" />
 
     @if (!string.IsNullOrWhiteSpace(_errorMessage))
     {
-        <MudAlert Severity="Severity.Error" Class="mb-3">
+        <ClayAlert Severity="Severity.Error" Class="mb-3" ContentKey="@_errorMessage">
             @foreach (var line in _errorMessage.Replace("\r\n", "\n").Split('\n'))
             {
                 <div>@line</div>
             }
-        </MudAlert>
+        </ClayAlert>
     }
     @if (_notFound)
     {
-        <MudAlert Severity="Severity.Warning">Модель не найдена или не относится к типу IP-телефон.</MudAlert>
+        <ClayAlert Severity="Severity.Warning">Модель не найдена или не относится к типу IP-телефон.</ClayAlert>
     }
     else if (_model is not null)
     {
         <ClayPresencePanel Target="@GetPresenceTarget()" />
         if (!_canEdit)
         {
-            <MudAlert Severity="Severity.Warning" Class="mb-3">
+            <ClayAlert Severity="Severity.Warning" Class="mb-3">
                 Для изменения шаблона требуется роль «Дежурный инженер» (102).
-            </MudAlert>
+            </ClayAlert>
         }
     }
 
@@ -73,7 +73,7 @@
         </MudStack>
         @if (_templateToolsNotice is not null)
         {
-            <MudAlert Severity="Severity.Error">@_templateToolsNotice</MudAlert>
+            <ClayAlert Severity="Severity.Error" Message="@_templateToolsNotice" />
         }
     }
     <div class="@_journalRoot" data-draft-scope="@TemplateInputScope" @ref="_editorRoot">

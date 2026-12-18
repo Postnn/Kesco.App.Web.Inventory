@@ -21,11 +21,11 @@
         <div class="@DraftOwnerClass" data-draft-scope="@DraftScope" inert="@_cancelPending">
         @if (!string.IsNullOrWhiteSpace(_error))
         {
-            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            <ClayAlert Severity="Severity.Error" Message="@_error" />
         }
         @if (_dateWarning is not null)
         {
-            <MudAlert Severity="Severity.Warning">@_dateWarning</MudAlert>
+            <ClayAlert Severity="Severity.Warning" Message="@_dateWarning" />
         }
         <div class="equipment-ins-row">
             <ClayDateTime @bind-Date="Date" @bind-Time="Time" Options="_dateTimeOptions"
@@ -44,7 +44,7 @@
             <div>
                 @if (UncheckedServerNames.Count > 0)
                 {
-                    <MudAlert Severity="Severity.Warning">В списке серверов, получивших уведомление, выбраны не все сервера. Отсутствуют следующие: @string.Join(", ", UncheckedServerNames).</MudAlert>
+                    <ClayAlert Severity="Severity.Warning" ContentKey="@(string.Join("\n", UncheckedServerNames))">В списке серверов, получивших уведомление, выбраны не все сервера. Отсутствуют следующие: @string.Join(", ", UncheckedServerNames).</ClayAlert>
                 }
                 <ClayGrid TEntity="UpsTestServerSelectionItem" Items="ServerRows" Options="_serverGridOptions">
                     <ColumnDefs>

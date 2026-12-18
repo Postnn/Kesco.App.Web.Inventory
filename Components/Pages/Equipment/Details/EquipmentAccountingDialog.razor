@@ -20,12 +20,12 @@
             @RawRestoreNotice
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error">
+                <ClayAlert Severity="Severity.Error" ContentKey="@_error">
                     @foreach (var line in _error.Split('\n'))
                     {
                         <div>@line</div>
                     }
-                </MudAlert>
+                </ClayAlert>
             }
             <div class="equipment-ins-row">
                 <ClayFieldChange Changed="@(baseline is not null && Value.OwnerId != baseline.OwnerId)" WatchLookupRaw="true">
