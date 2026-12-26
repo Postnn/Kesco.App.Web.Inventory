@@ -21,7 +21,7 @@
             <BeforeRefresh>
                 @if (_retryPrefix is not null)
                 {
-                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить уведомление", Icon = Icons.Material.Filled.Refresh })"
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = _savedKeyForNavigation == _retryPrefix ? "Повторить переход" : "Повторить уведомление", Icon = Icons.Material.Filled.Refresh })"
                                        Disabled="@(Busy || Loading || _notifying)" OnClick="RetryPrefixAsync" />
                 }
                 @if (NeedsEditorRecovery)

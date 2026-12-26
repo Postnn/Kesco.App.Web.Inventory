@@ -133,22 +133,41 @@ public partial class SimFmtnForm
         });
     }
 
+    /// <summary>Завершает переход до чтения сотрудника и прав, даже если это чтение завершится ошибкой.</summary>
+    protected override void OnParametersSet()
+    {
+        var generation = EditorGeneration;
+        base.OnParametersSet();
+        if (generation == EditorGeneration) return;
+
+        _retryPrefix = null;
+        _original = null;
+        _access = new();
+        _deleted = false;
+        if (_savedKeyForNavigation != Id)
+        {
+            _savedKeyForNavigation = null;
+            _closeAfterNavigation = false;
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         var root = DraftRootSelector;
         await base.OnAfterRenderAsync(firstRender);
         if (root != DraftRootSelector || Loading) return;
-        if (_savedKeyForNavigation is { } target && Id == target && !Loading)
+        if (_savedKeyForNavigation is { } target && Id == target && _access.CanRead &&
+            _original?.Prefix == target && Clean?.Prefix == target && Draft is not null && !StorageBlocked)
         {
             _savedKeyForNavigation = null;
-            if (_closeAfterNavigation && _original?.Prefix == target && !StorageBlocked && !Dirty) await CloseAsync();
+            var close = _closeAfterNavigation;
+            _closeAfterNavigation = false;
+            if (close && !Dirty) await CloseAsync();
         }
     }
 
     protected override async Task<SimFmtnFields?> LoadCardAsync(CancellationToken routeToken)
     {
-        _retryPrefix = null;
-        if (_savedKeyForNavigation != Id) _savedKeyForNavigation = null;
         _original = null;
         _deleted = false;
         if (!_access.CanRead) { Message = "Нет доступа к справочнику FMTN."; return null; }
