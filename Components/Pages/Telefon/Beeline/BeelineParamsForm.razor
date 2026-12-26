@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @using System.Globalization
 @page "/Telefon/BeelineParams"
@@ -14,13 +15,16 @@
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="Ok" Disabled="@(Busy || Loading || _openingSim || ConfirmedCleanupPending || _contract is null || Draft is null || Dirty && !CanSave)"
-                               OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="SaveButton" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="ReloadButton" Disabled="@(!(CanRefresh || CanRetryRecovery) || _openingSim || _retryingRecovery)" OnClick="RefreshBeelineAsync" />
-            <ClayToolbarButton Options="CancelButton" Disabled="@(Busy || Loading || _openingSim || _retryingRecovery)" OnClick="CancelBeelineAsync" />
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(Dirty || HasEditorTransientChanges)" SaveBlocked="@(!CanSave)"
+            OnCommit="SaveAsync" OnReload="RefreshBeelineAsync" OnRefreshNotifications="RefreshFieldNotifications"
+            OnEditorCancel="CancelBeelineAsync">
+            <BeforeCancel>
+                @if (CanRetryRecovery)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshBeelineAsync" />
+                }
+            </BeforeCancel>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Параметры договора Билайн</MudText>

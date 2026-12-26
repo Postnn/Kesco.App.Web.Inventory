@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Entities.Inventory
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @using Clayzor.Lib.Web.DBSelect.Equipment
@@ -9,11 +10,16 @@
                 Loading="@_busy"
                 LoadingText="Выполнение операции…">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="SaveButton" Disabled="@(!CanSave)" OnClick="SaveAsync" />
-            <ClayToolbarButton Options="RefreshButton" OnClick="RefreshAsync" Disabled="@(_busy || _applyingRaw || _editorClosed)" />
-            <ClayToolbarButton Options="CloseButton" OnClick="CloseAsync" Disabled="@(_busy || _applyingRaw || _pendingDraftClose is not null)" />
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(Dirty || _rawPending)" SaveBlocked="@(!CanSave)"
+            OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="@(() => _error = SlBlData.Validate(_text))"
+            OnEditorCancel="CloseAsync">
+            <BeforeCancel>
+                @if (_uncertain || _rawPending || CompletionPending || _pendingDraftClose is not null)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshAsync" />
+                }
+            </BeforeCancel>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Список безопасных и заблокированных адресов</MudText>

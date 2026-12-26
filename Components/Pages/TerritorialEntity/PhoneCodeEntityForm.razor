@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @page "/TerritorialEntity/PhoneCodeEntity_form"
 @page "/TerritorialEntity/PhoneCodeEntity_form.aspx"
@@ -13,16 +14,16 @@
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="OkButton" Disabled="@(Busy || Loading || Draft is null || (Dirty && !CanCommitPhone))" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="ApplyButton" Disabled="@(!Editable || !CanCommitPhone || !Dirty)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="ReloadButton" Disabled="@(!CanRefresh)" OnClick="RefreshPhoneAsync" />
-            <ClayToolbarButton Options="CancelButton" Disabled="@Busy" OnClick="CancelAsync" />
-            @if (CanDelete)
-            {
-                <ClayToolbarButton Options="DeleteButton" Disabled="@(!CanCommitPhone)" OnClick="DeleteAsync" />
-            }
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(Dirty || HasEditorTransientChanges)" SaveBlocked="@(!Editable || !CanCommitPhone)"
+            OnCommit="SaveAsync" OnReload="RefreshPhoneAsync" OnRefreshNotifications="RefreshFieldNotifications"
+            OnEditorCancel="CancelAsync">
+            <AfterCancel>
+                @if (CanDelete)
+                {
+                    <ClayToolbarButton Options="DeleteButton" Disabled="@(!CanCommitPhone)" OnClick="DeleteAsync" />
+                }
+            </AfterCancel>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         @if (Message is not null)

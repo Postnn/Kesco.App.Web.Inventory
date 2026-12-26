@@ -14,10 +14,6 @@ namespace Kesco.App.Web.Inventory.Components.Pages.Duty;
 
 public partial class DutyEditor
 {
-    private static readonly ClayToolbarButtonOptions CancelButton = new()
-    {
-        Text = "Отмена", Icon = Icons.Material.Filled.Close,
-    };
     private bool _inputClosed;
     private bool _closingDraft;
     private bool _saveCloseNeedsConfirmation;

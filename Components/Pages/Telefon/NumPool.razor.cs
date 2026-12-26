@@ -22,7 +22,6 @@ public partial class NumPool
 {
     public sealed record FormState(NumPoolSnapshot Data, bool EmployeePrivate);
 
-    private static readonly ClayToolbarButtonOptions SaveButton = new() { Text = "Сохранить", Icon = Icons.Material.Filled.Save };
     private readonly ClayTextOptions _number = new() { Label = "Номер ТфОП", Required = true, MaxLength = 20, DraftKey = "numpool.number" };
     private readonly ClaySelectOptions _capacity = new() { Label = "Номерная ёмкость", Required = true, AutoSelectSingle = true, MaxItems = 100, DraftKey = "numpool.capacity", AdvanceFocusOnSelection = true };
     private readonly ClayTextOptions _incomingFor = new() { Label = "Входящий для", MaxLength = 300, DraftKey = "numpool.for" };
@@ -207,6 +206,11 @@ public partial class NumPool
         ? UpdateDraftAsync(draft with { Data = draft.Data.SetLinks(kind, draft.Data.Links(kind).Where(link => link.Id != id).ToArray()) })
         : Task.CompletedTask;
 
+    private void RefreshFieldNotifications()
+    {
+        if (Draft is { } draft) Validation = NumPoolData.Validate(draft.Data.Header);
+    }
+
     private async Task SaveAsync(bool close)
     {
         if (!CanSave || Draft is not { } draft || CurrentUser is null) return;
@@ -233,6 +237,7 @@ public partial class NumPool
             if (close) await FinishAsync();
             else if (Id != _saved!.Header.Number)
                 Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("id", _saved.Header.Number), replace: true);
+                else if (!Dirty) await RefreshAsync();
         });
     }
 

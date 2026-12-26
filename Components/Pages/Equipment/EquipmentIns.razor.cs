@@ -30,23 +30,6 @@ public partial class EquipmentIns : IAsyncDisposable
         Class = "model-equipment-form equipment-ins-form",
         MaxWidth = "100%",
     };
-    private readonly ClayToolbarButtonOptions _okOptions = new()
-    {
-        Text = "OK", Icon = Icons.Material.Filled.Check, Title = "Сохранить оборудование и закрыть форму",
-        Variant = Variant.Filled, Color = Color.Primary,
-    };
-    private readonly ClayToolbarButtonOptions _applyOptions = new()
-    {
-        Text = "Применить", Icon = Icons.Material.Filled.Save, Title = "Сохранить и открыть форму редактирования",
-    };
-    private readonly ClayToolbarButtonOptions _refreshOptions = new()
-    {
-        Text = "Обновить", Icon = Icons.Material.Filled.Refresh, Title = "Восстановить исходные значения",
-    };
-    private readonly ClayToolbarButtonOptions _cancelOptions = new()
-    {
-        Text = "Отмена", Icon = Icons.Material.Filled.Close, Title = "Закрыть форму",
-    };
     private readonly ClaySelectOptions _typeOptions = new()
     {
         DraftKey = "ins.type", AdvanceFocusOnSelection = true,

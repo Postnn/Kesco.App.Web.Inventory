@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @page "/TerritorialEntity/TerritorialEntity_form"
 @page "/TerritorialEntity/TerritorialEntity_form.aspx"
@@ -13,17 +14,17 @@
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="OkButton" Disabled="@(Busy || Loading || Draft is null || Dirty && !CanCommit)" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="ApplyButton" Disabled="@(!Editable || !CanCommit || !Dirty)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="_exportButton" Disabled="@(_exportDialogOpen || Busy || Loading || Clean?.Record.Id is not int exportId || exportId <= 0 || ExportUrl(exportId) is null)" OnClick="OpenExportAsync" />
-            @if (CanDeleteTerritory)
-            {
-                <ClayToolbarButton Options="DeleteButton" Disabled="@(Dirty || !CanCommit)" OnClick="DeleteTerritoryAsync" />
-            }
-            <ClayToolbarButton Options="ReloadButton" Disabled="@(!CanRefresh)" OnClick="RefreshAsync" />
-            <ClayToolbarButton Options="CancelButton" Disabled="@Busy" OnClick="CancelAsync" />
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(Dirty || HasEditorTransientChanges)" SaveBlocked="@(!Editable || !CanCommit)"
+            OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="RefreshFieldNotifications"
+            OnEditorCancel="CancelAsync">
+            <BeforeRefresh>
+                <ClayToolbarButton Options="_exportButton" Disabled="@(_exportDialogOpen || Busy || Loading || Clean?.Record.Id is not int exportId || exportId <= 0 || ExportUrl(exportId) is null)" OnClick="OpenExportAsync" />
+                @if (CanDeleteTerritory)
+                {
+                    <ClayToolbarButton Options="DeleteButton" Disabled="@(Dirty || !CanCommit)" OnClick="DeleteTerritoryAsync" />
+                }
+            </BeforeRefresh>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         @if (Message is not null)

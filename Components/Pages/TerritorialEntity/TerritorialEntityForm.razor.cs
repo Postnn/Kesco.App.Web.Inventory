@@ -223,6 +223,11 @@ public partial class TerritorialEntityForm
         return errors;
     }
 
+    private void RefreshFieldNotifications()
+    {
+        if (Draft is { } draft) Validation = ValidateDraft(draft, out _);
+    }
+
     private async Task SaveAsync(bool close)
     {
         if (Busy || Draft is not { } draft || Clean is not { } original || CurrentUser is not { } actor) return;
@@ -337,6 +342,7 @@ public partial class TerritorialEntityForm
             await CloseAsync();
         else if (createdId is int id)
             NavigateAfterConfirmedWrite(TerritorialEntityRoutes.TerritoryEdit(id));
+            else if (!Dirty) await RefreshAsync();
     }
 
     [Inject] private IConfiguration Configuration { get; set; } = null!;

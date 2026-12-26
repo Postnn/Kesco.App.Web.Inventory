@@ -150,7 +150,7 @@ public partial class SimFmtnForm
         return _original?.Fields ?? new("", "", "");
     }
 
-    private async Task SaveAsync()
+    private async Task SaveAsync(bool close)
     {
         if (_confirmingDelete || Busy || Loading || StorageBlocked || ChangingIdentity || _deleted ||
             Draft is not { } fields || CurrentUser is null) return;
@@ -165,10 +165,13 @@ public partial class SimFmtnForm
             AcceptCommitted(fields, _original.Fields);
         })) return;
 
-        await AfterDraftCleanupAsync(CompleteSaveAsync);
+        await AfterDraftCleanupAsync(close ? CompleteSaveAsync : ApplyAndReloadAsync);
     }
 
-    private async Task CompleteSaveAsync()
+    private Task CompleteSaveAsync() => FinishSaveAsync(true);
+    private Task ApplyAndReloadAsync() => FinishSaveAsync(false);
+
+    private async Task FinishSaveAsync(bool close)
     {
         if (await HasLaterInputAsync())
         {
@@ -182,7 +185,8 @@ public partial class SimFmtnForm
                 NavigateAfterConfirmedWrite(Navigation.GetUriWithQueryParameter("id", _savedKeyForNavigation));
             return;
         }
-        await CompleteAsync();
+        if (close) await CompleteAsync();
+        else if (await NotifyParentBeforeLeavingAsync()) await RefreshAsync();
     }
 
     private async Task DeleteAsync()

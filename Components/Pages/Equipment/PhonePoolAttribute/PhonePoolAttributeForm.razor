@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @page "/Equipment/PhonePoolAtribute_form"
 @page "/Equipment/PhonePoolAtribute_form.aspx"
 @layout Kesco.App.Web.Inventory.Components.Layout.EntityFormLayout
@@ -13,16 +14,26 @@
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="Ok" Disabled="@(!CanCloseOrSave)" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="ApplyButton" Disabled="@(!CanApply)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="ReloadButton" Disabled="@(!(CanRefresh || _writePending) || Loading || Busy || _confirmingDelete || _retryingRecovery)" OnClick="RefreshAttributeAsync" />
-            @if (_card?.Attribute is not null && !_deleted)
-            {
-                <ClayToolbarButton Options="Delete" Disabled="@(!CanCommit || !CanDeleteAttribute || _confirmingDelete || _retryingRecovery)" OnClick="DeleteAsync" />
-            }
-            <ClayToolbarButton Options="CancelButton" Disabled="@(Loading || Busy || _confirmingDelete || _retryingRecovery)" OnClick="CancelAttributeAsync" />
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(Dirty || HasEditorTransientChanges)" SaveBlocked="@(!CanApply)"
+            OnCommit="SaveAsync" OnReload="RefreshAttributeAsync" OnRefreshNotifications="RefreshFieldNotifications"
+            OnEditorCancel="CancelAttributeAsync">
+            <BeforeRefresh>
+                @if (_card is { Attribute: null } && !Dirty && Editable)
+                {
+                    <ClayToolbarButton Options="_createEmpty" Disabled="@(!CanApply)" OnClick="@(() => SaveAsync(false))" />
+                }
+            </BeforeRefresh>
+            <BeforeCancel>
+                @if (_writePending)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshAttributeAsync" />
+                }
+                @if (_card?.Attribute is not null && !_deleted)
+                {
+                    <ClayToolbarButton Options="Delete" Disabled="@(!CanCommit || !CanDeleteAttribute || _confirmingDelete || _retryingRecovery)" OnClick="DeleteAsync" />
+                }
+            </BeforeCancel>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         <MudText Typo="Typo.h6" HtmlTag="h1" Class="mb-2">Значение атрибута пула</MudText>

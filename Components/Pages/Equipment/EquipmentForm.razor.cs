@@ -91,10 +91,7 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private readonly ClayFieldOptions _phonesFieldOptions = new() { Label = "Телефонный номер", Placement = ClayLabelPlacement.Left };
     private readonly ClayFieldOptions _cameraFieldOptions = new() { Label = "Камера", Placement = ClayLabelPlacement.Left };
     private readonly ClayFieldOptions _macFieldOptions = new() { Label = "MAC", Placement = ClayLabelPlacement.Left };
-    private readonly ClayToolbarButtonOptions _okOptions = new() { Text = "OK", Icon = Icons.Material.Filled.Check, Title = "Сохранить и закрыть", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClayToolbarButtonOptions _applyOptions = new() { Text = "Применить", Icon = Icons.Material.Filled.Save, Title = "Сохранить без закрытия" };
     private readonly ClayToolbarButtonOptions _refreshOptions = new() { Text = "Обновить", Icon = Icons.Material.Filled.Refresh, Title = "Загрузить запись повторно" };
-    private readonly ClayToolbarButtonOptions _cancelOptions = new() { Text = "Отмена", Icon = Icons.Material.Filled.Close, Title = "Закрыть форму" };
     private readonly ClayToolbarButtonOptions _copyOptions = new() { Text = "Копировать", Icon = Icons.Material.Filled.ContentCopy, Title = "Создать оборудование копированием" };
     private readonly ClayToolbarButtonOptions _operationsOptions = new() { Text = "Операции", Icon = Icons.Material.Filled.ArrowDropDown, Title = "Операции с оборудованием" };
     private readonly ClayToolbarButtonOptions _phoneConfigOptions = new() { Text = "Конфигурация", Icon = Icons.Material.Filled.SettingsPhone, Title = "Открыть конфигурацию IP-телефона" };
@@ -173,6 +170,16 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
     private DocumentSelectDataSource ReceiptDocumentSource => Services.GetRequiredKeyedService<DocumentSelectDataSource>("receipt");
     private DocumentSelectDataSource WriteOffDocumentSource => Services.GetRequiredKeyedService<DocumentSelectDataSource>("writeoff");
     private string Title => _model is null ? $"Оборудование #{Id}" : $"[{Id}] {_model.EquipmentTypeName} {_model.ModelName}";
+    private readonly ClayToolbarButtonOptions _resumeToolbar = new() { Text = "Продолжить операцию", Icon = Icons.Material.Filled.Refresh, Title = "Продолжить подтверждённую операцию" };
+    private async Task RefreshToolbarNotificationsAsync()
+    {
+        var version = _operationVersion;
+        var model = _model;
+        var today = (await GetClientNowAsync()).Date;
+        if (!_disposed && version == _operationVersion && ReferenceEquals(model, _model))
+            _clientToday = today;
+    }
+
     private bool HasPendingPhoneSync => _pendingPhoneSync is not null;
     private bool HasUnsavedDraft => _loaded && _model is not null && Snapshot() != _originalSnapshot;
     private bool IsModified => HasUnsavedDraft || HasPendingPhoneSync;

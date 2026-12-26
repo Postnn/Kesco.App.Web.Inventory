@@ -21,26 +21,9 @@ public partial class PhoneTemplateForm : IDisposable, IAsyncDisposable
         Lines = 24, Class = "phone-template-editor", DraftKey = "phone-template.text",
         BrowserManaged = true, BrowserLabel = "Шаблон телефона",
     };
-    private readonly ClayToolbarButtonOptions _okOptions = new()
-    {
-        Text = "OK", Icon = Icons.Material.Filled.Check, Title = "Сохранить и закрыть",
-        Color = Color.Primary, Variant = Variant.Filled,
-    };
-    private readonly ClayToolbarButtonOptions _applyOptions = new()
-    {
-        Text = "Применить", Icon = Icons.Material.Filled.Save, Title = "Сохранить без закрытия",
-    };
     private readonly ClayToolbarButtonOptions _loadOptions = new()
     {
         Text = "Из файла", Icon = Icons.Material.Filled.FolderOpen, Title = "Загрузить шаблон из файла",
-    };
-    private readonly ClayToolbarButtonOptions _refreshOptions = new()
-    {
-        Text = "Обновить", Icon = Icons.Material.Filled.Refresh, Title = "Загрузить шаблон повторно",
-    };
-    private readonly ClayToolbarButtonOptions _cancelOptions = new()
-    {
-        Text = "Отмена", Icon = Icons.Material.Filled.Close, Title = "Закрыть форму",
     };
 
     private readonly CancellationTokenSource _pageCts = new();

@@ -35,16 +35,6 @@ public partial class Net : IAsyncDisposable
     private readonly ClayDatePickerOptions _dateOptions = new() { DraftKey = "net.return-date" };
     private readonly ClayDropDownListOptions _switchOptions = new() { Label = "Переключить на", DraftKey = "net.switch" };
     private readonly ClayDropDownListOptions _exchangeOptions = new() { Label = "Обменять с", DraftKey = "net.exchange" };
-    private readonly ClayToolbarButtonOptions _okOptions = new()
-    {
-        Text = "ОК",
-        Icon = Icons.Material.Filled.Check,
-        Color = Color.Primary,
-        Variant = Variant.Filled,
-    };
-    private readonly ClayToolbarButtonOptions _applyOptions = new() { Text = "Применить", Icon = Icons.Material.Filled.Save };
-    private readonly ClayToolbarButtonOptions _refreshOptions = new() { Text = "Обновить", Icon = Icons.Material.Filled.Refresh, Title = "Перечитать порт" };
-    private readonly ClayToolbarButtonOptions _cancelOptions = new() { Text = "Отмена", Icon = Icons.Material.Filled.Close };
     private readonly ClayToolbarButtonOptions _retryOptions = new() { Text = "Повторить", Icon = Icons.Material.Filled.Refresh };
     private readonly ClayToolbarButtonOptions _poeOptions = new()
     {

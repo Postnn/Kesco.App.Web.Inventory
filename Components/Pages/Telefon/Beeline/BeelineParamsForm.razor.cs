@@ -25,7 +25,6 @@ public partial class BeelineParamsForm
     {
         Text = "OK", Icon = Icons.Material.Filled.Check, Color = Color.Primary, Variant = Variant.Filled,
     };
-    private static readonly ClayToolbarButtonOptions SaveButton = new() { Text = "Сохранить", Icon = Icons.Material.Filled.Save };
     private static readonly ClayToolbarButtonOptions SubmittedSnapshotButton = new() { Text = "Посмотреть снимок попытки" };
     private static readonly ClayTextBoxOptions RecoveryZoneOptions = new() { Label = "Time zone, ввод из браузера", ReadOnly = true, DraftKey = ZoneDraftKey };
     private static readonly ClayTextBoxOptions RecoveryEmailOptions = new() { Label = "Email менеджера, ввод из браузера", ReadOnly = true, DraftKey = EmailDraftKey };
@@ -334,6 +333,11 @@ public partial class BeelineParamsForm
         return UpdateDraftAsync(draft);
     }
 
+    private void RefreshFieldNotifications()
+    {
+        if (Draft is { } draft) Validation = BeelineRules.Validate(draft, _zones);
+    }
+
     private async Task SaveAsync(bool close)
     {
         if (Busy || Loading || _openingSim || ConfirmedCleanupPending || _contract is not { } original || Draft is not { } draft)
@@ -375,7 +379,8 @@ public partial class BeelineParamsForm
         {
             if (generation != EditorGeneration) return;
             if (close && !Dirty) await CloseAsync();
-            else Snackbar.Add("Параметры договора сохранены.", Severity.Success);
+
+            else if (!Dirty) await RefreshAsync();
         });
     }
 

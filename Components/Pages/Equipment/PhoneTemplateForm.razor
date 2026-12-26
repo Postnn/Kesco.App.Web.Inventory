@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @page "/Equipment/PhoneTemplateForm"
 @layout Kesco.App.Web.Inventory.Components.Layout.EntityFormLayout
@@ -17,13 +18,17 @@
                 Loading="@(_loading || _saving || _restoreTemplateRawRequested || _restoringTemplateRaw || _editorWatchStarting)"
                 LoadingText="@(_saving ? "Сохранение шаблона…" : "Загрузка шаблона…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || !_loaded || !_canEdit || TemplateWriteBlocked)" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="_applyOptions" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="_loadOptions" Disabled="@(_loading || _saving || !_canEdit || TemplateWriteBlocked)" OnClick="BrowseFileAsync" />
-            <ClayToolbarButton Options="_refreshOptions" Disabled="@(_loading || _saving || _journalBusy || _model is null)" OnClick="RefreshAsync" />
-            <ClayToolbarButton Options="_cancelOptions" Disabled="@(_saving || _journalBusy)" OnClick="CancelAsync" />
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(IsModified || _rawPending)" SaveBlocked="@(!CanSave)"
+            OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="StateHasChanged"
+            OnEditorCancel="CancelAsync">
+            <BeforeRefresh>
+                <ClayToolbarButton Options="_loadOptions" Disabled="@(_loading || _saving || !_canEdit || TemplateWriteBlocked)" OnClick="BrowseFileAsync" />
+                @if (_rawPending || _inputSaveFailed || _editorWatchFailed || _templateConflictNeedsReview)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshAsync" />
+                }
+            </BeforeRefresh>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
     @if (_inputNotice is not null)

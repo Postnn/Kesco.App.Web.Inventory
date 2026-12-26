@@ -31,10 +31,6 @@ public partial class DutyEditor : IAsyncDisposable
     private const string PlannedDraftKey = "duty.planned";
     private const string ActualDraftKey = "duty.actual";
     private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
-    private static readonly ClayToolbarButtonOptions SaveButton = new()
-    {
-        Text = "Сохранить", Icon = Icons.Material.Filled.Save, Color = Color.Primary, Variant = Variant.Filled,
-    };
     private static readonly ClayRadioOption<DutyConfirmation?>[] ConfirmationOptions =
     [
         new(DutyConfirmation.Planned, "замечаний к дежурству нет"),
@@ -495,7 +491,22 @@ public partial class DutyEditor : IAsyncDisposable
         finally { if (version == _revision) _calendarPending = false; }
     }
 
-    private async Task SaveAsync()
+    private async Task RefreshDutyAsync()
+    {
+        if (_busy || _loading || _disposed || CurrentUser is not { } owner) return;
+        if (_registration is not { } registration) { await LoadAsync(); return; }
+        var revision = _revision;
+        var scope = await registration.ReadEditorScopeAsync(Scope, _lifetime.Token);
+        if (scope.HasRaw || DutyExitHasInput || revision != _revision) return;
+        var fresh = await ReadDutyInputResetAsync(_routeDate, owner.Id, _lifetime.Token);
+        if (_disposed || registration != _registration || revision != _revision || Dirty) return;
+        if (fresh == null) { _message = "Не удалось обновить дежурство."; return; }
+        var current = await registration.ReadEditorScopeAsync(Scope, _lifetime.Token);
+        if (current.Revision == scope.Revision && revision == _revision && registration == _registration)
+            ApplyDutyInputReset(fresh);
+    }
+
+    private async Task SaveAsync(bool close)
     {
         if (!CanSave || _draft is not { } draft || _registration is not { } registration || CurrentUser is not { } openedBy) return;
         var fact = IsFact;
@@ -542,7 +553,7 @@ public partial class DutyEditor : IAsyncDisposable
             _draft = _baseline = DutyDraft.FromRow(saved);
             _saveCloseNeedsConfirmation = true;
             _message = "Дежурство сохранено.";
-            await CompleteWindowAsync(created, saved, ct);
+            await CompleteWindowAsync(created, saved, close, ct);
         }
         catch (DutyRejectedException e)
         {
@@ -712,7 +723,7 @@ public partial class DutyEditor : IAsyncDisposable
             string.Equals(RouteId, route, StringComparison.Ordinal) && ReferenceEquals(registration, _registration);
     }
 
-    private async Task CompleteWindowAsync(bool created, DutyRow saved, CancellationToken ct)
+    private async Task CompleteWindowAsync(bool created, DutyRow saved, bool close, CancellationToken ct)
     {
         if (_registration is not { } registration) return;
         var scope = await registration.ReadEditorScopeAsync(Scope, ct);
@@ -731,6 +742,12 @@ public partial class DutyEditor : IAsyncDisposable
         FinishDutyDraftClose(registration);
         try { await JS.InvokeVoidAsync("clayModelEquipmentForm.refreshOpener", ct); }
         catch (JSException) { _message = "Дежурство сохранено. Родительский список не обновился."; }
+        if (!close && !_disposed)
+        {
+            _leaveApproved = true;
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("id", saved.DutyDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture)), forceLoad:true, replace:true);
+            return;
+        }
         try { await JS.InvokeVoidAsync("clayModelEquipmentForm.close", ct); }
         catch (JSException) { _message = "Дежурство сохранено. Карточка осталась открыта."; }
         if (created && !_disposed)

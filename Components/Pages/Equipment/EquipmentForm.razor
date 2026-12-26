@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @page "/Equipment/EquipmentForm"
 @layout Kesco.App.Web.Inventory.Components.Layout.EntityFormLayout
@@ -31,52 +32,63 @@
                 Loading="@(_loading || _saving)"
                 LoadingText="@(_saving ? "Сохранение оборудования…" : "Загрузка формы…")">
     <Toolbar>
-        <ClayToolbar>
-            @if (ShowOperations)
-            {
-                <ClayMenu Icon="@Icons.Material.Filled.ArrowDropDown" ButtonOptions="_operationsOptions"
-                          AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft"
-                          Disabled="@(_loading || _saving || !_loaded || MainCloseInProgress || _mainDraftCancelled)">
-                    @if (CanConfigurePhone)
-                    {
-                        <MudMenuItem Icon="@Icons.Material.Filled.SettingsPhone" OnClick="ConfigurePhoneEquipmentAsync">
-                            Настроить оборудование
-                        </MudMenuItem>
-                    }
-                    @if (_canManageUps)
-                    {
-                        <MudMenuItem Icon="@Icons.Material.Filled.Power" OnClick="OpenUpsLinkDialogAsync">
-                            Подключить к UPS
-                        </MudMenuItem>
-                    }
-                    @if (_canChangeNetwork)
-                    {
-                        <MudMenuItem Icon="@(_networkAttachmentCount == 0 ? Icons.Material.Filled.Link : Icons.Material.Filled.LinkOff)"
-                                     OnClick="@(() => SetNetworkAttachmentAsync(_networkAttachmentCount == 0))">
-                            @(_networkAttachmentCount == 0 ? "Подключить к локальной сети" : "Отключить от локальной сети")
-                        </MudMenuItem>
-                    }
-                </ClayMenu>
-            }
-            <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || !MainCloseInProgress && !_mainDraftCancelled &&
-                (!_loaded || !_canEdit || !MainRawReady || EquipmentRecoveryWriteBlocked))" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="_applyOptions" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
-            @if (ShowSimDetail)
-            {
-                <ClayToolbarButton Options="_simDetailOptions" Disabled="@(_loading || _saving || !_loaded)" OnClick="OpenSimDetailAsync" />
-            }
-            <ClayToolbarButton Options="_copyOptions" Disabled="@(_loading || _saving || !_loaded)" OnClick="CopyAsync" />
-            <ClayToolbarButton Options="_refreshOptions" Disabled="@(_loading || _saving || !_loaded)" OnClick="RefreshAsync" />
-            <ClayToolbarButton Options="_cancelOptions" Disabled="@_saving" OnClick="CancelAsync" />
-            @if (ShowPhoneConfig)
-            {
-                <ClayToolbarButton Options="_phoneConfigOptions" Disabled="@(_loading || _saving || !_loaded || !_canViewPhoneConfig)" OnClick="OpenPhoneConfigAsync" />
-            }
-            @if (ShowNetworkName)
-            {
-                <ClayToolbarButton Options="_networkHistoryOptions" Disabled="@(_loading || _saving || !_loaded)" OnClick="OpenNetworkNameHistoryAsync" />
-            }
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(HasUnsavedDraft || _mainRawRestorePending)" SaveBlocked="@(!CanSave)"
+            OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="RefreshToolbarNotificationsAsync"
+            OnEditorCancel="CancelAsync">
+            <BeforeOk>
+                @if (ShowOperations)
+                {
+                    <ClayMenu Icon="@Icons.Material.Filled.ArrowDropDown" ButtonOptions="_operationsOptions"
+                              AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft"
+                              Disabled="@(_loading || _saving || !_loaded || MainCloseInProgress || _mainDraftCancelled)">
+                        @if (CanConfigurePhone)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.SettingsPhone" OnClick="ConfigurePhoneEquipmentAsync">
+                                Настроить оборудование
+                            </MudMenuItem>
+                        }
+                        @if (_canManageUps)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Power" OnClick="OpenUpsLinkDialogAsync">
+                                Подключить к UPS
+                            </MudMenuItem>
+                        }
+                        @if (_canChangeNetwork)
+                        {
+                            <MudMenuItem Icon="@(_networkAttachmentCount == 0 ? Icons.Material.Filled.Link : Icons.Material.Filled.LinkOff)"
+                                         OnClick="@(() => SetNetworkAttachmentAsync(_networkAttachmentCount == 0))">
+                                @(_networkAttachmentCount == 0 ? "Подключить к локальной сети" : "Отключить от локальной сети")
+                            </MudMenuItem>
+                        }
+                    </ClayMenu>
+                }
+            </BeforeOk>
+            <BeforeRefresh>
+                @if (_mainRawRestorePending || _draftRestoreBlocked || ConfigureNeedsReconciliation)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshAsync" />
+                }
+                @if (ShowSimDetail)
+                {
+                    <ClayToolbarButton Options="_simDetailOptions" Disabled="@(_loading || _saving || !_loaded)" OnClick="OpenSimDetailAsync" />
+                }
+                <ClayToolbarButton Options="_copyOptions" Disabled="@(_loading || _saving || !_loaded)" OnClick="CopyAsync" />
+            </BeforeRefresh>
+            <AfterCancel>
+                @if (ShowPhoneConfig)
+                {
+                    <ClayToolbarButton Options="_phoneConfigOptions" Disabled="@(_loading || _saving || !_loaded || !_canViewPhoneConfig)" OnClick="OpenPhoneConfigAsync" />
+                }
+                @if (ShowNetworkName)
+                {
+                    <ClayToolbarButton Options="_networkHistoryOptions" Disabled="@(_loading || _saving || !_loaded)" OnClick="OpenNetworkNameHistoryAsync" />
+                }
+                @if (!HasUnsavedDraft && (CanResumeConfigure || HasPendingPhoneSync))
+                {
+                    <ClayToolbarButton Options="_resumeToolbar" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
+                }
+            </AfterCancel>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         <div style="display: contents" inert="@(MainCloseInProgress || _mainDraftCancelled)">

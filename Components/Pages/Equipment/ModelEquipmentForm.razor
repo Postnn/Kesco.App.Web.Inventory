@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @page "/Equipment/ModelEquipmentForm"
 @layout Kesco.App.Web.Inventory.Components.Layout.EntityFormLayout
@@ -25,12 +26,16 @@
                 Loading="@(_loading || _saving)"
                 LoadingText="@(_saving ? "Сохранение модели…" : "Загрузка модели…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || !_loaded || !_canEdit || InputBlocked)" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="_applyOptions" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="_refreshOptions" Disabled="@(_loading || _saving)" OnClick="RefreshAsync" />
-            <ClayToolbarButton Options="_cancelOptions" Disabled="@(_saving || _loading || _journalBusy)" OnClick="CancelAsync" />
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(IsModified || _rawPending)" SaveBlocked="@(!CanSave)"
+            OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="StateHasChanged"
+            OnEditorCancel="CancelAsync">
+            <BeforeRefresh>
+                @if (_rawPending || _inputSaveFailed)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshAsync" />
+                }
+            </BeforeRefresh>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
 

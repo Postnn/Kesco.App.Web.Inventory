@@ -15,16 +15,16 @@
                 Loading="@(_loading || _saving || _poeRunning)"
                 LoadingText="@(_poeRunning ? "Перезапуск PoE…" : _saving ? "Сохранение локальной сети…" : "Загрузка локальной сети…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || _poeRunning || !_loaded || CurrentUser is null || RequiresReconciliation || OperationBlocked || InputBlocked)" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="_applyOptions" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="_refreshOptions" Disabled="@(_loading || _saving || _poeRunning || !_loaded || CurrentUser is null || _inspectingOperation)" OnClick="RefreshAsync" />
-            @if (_model?.Poe == 1)
-            {
-                <ClayToolbarButton Options="_poeOptions" Disabled="@(_loading || _saving || _poeRunning || CurrentUser is null || OperationBlocked || RawInputBlocked)" OnClick="RestartPoeAsync" />
-            }
-            <ClayToolbarButton Options="_cancelOptions" Disabled="@(_loading || _saving || _poeRunning || _inspectingOperation)" OnClick="CancelAsync" />
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(IsModified)" SaveBlocked="@(!CanSave)"
+            OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="StateHasChanged"
+            OnEditorCancel="CancelAsync">
+            <BeforeCancel>
+                @if (_model?.Poe == 1)
+                {
+                    <ClayToolbarButton Options="_poeOptions" Disabled="@(_loading || _saving || _poeRunning || CurrentUser is null || OperationBlocked || RawInputBlocked)" OnClick="RestartPoeAsync" />
+                }
+            </BeforeCancel>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         @if (_windowNotice is not null)

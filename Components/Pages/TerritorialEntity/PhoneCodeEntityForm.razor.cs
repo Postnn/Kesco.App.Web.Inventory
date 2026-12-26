@@ -457,6 +457,11 @@ public partial class PhoneCodeEntityForm
         return TerritorialEntityRules.Validate(value);
     }
 
+    private void RefreshFieldNotifications()
+    {
+        if (Draft is { } draft) Validation = ValidatePhoneDraft(draft, out _);
+    }
+
     private async Task SaveAsync(bool close)
     {
         if (Busy || Draft is not { } draft) return;
@@ -500,6 +505,7 @@ public partial class PhoneCodeEntityForm
             if (close) await CloseAsync();
             else if (inserting)
                 NavigateAfterConfirmedWrite(PhoneCodeEditLink(saved.Code));
+            else if (!Dirty) await RefreshAsync();
         }));
     }
 

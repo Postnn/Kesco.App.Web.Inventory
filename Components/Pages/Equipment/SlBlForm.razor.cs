@@ -25,8 +25,6 @@ public partial class SlBlForm : IAsyncDisposable
     private readonly string _draftOwner = Guid.NewGuid().ToString("N");
     private readonly ClayEntityFormOptions _formOptions = new() { MaxWidth = "100%" };
     private string DraftRootSelector => $".slbl-draft-{_draftOwner}";
-    private static readonly ClayToolbarButtonOptions SaveButton = new() { Text = "Сохранить", Icon = Icons.Material.Filled.Save };
-    private static readonly ClayToolbarButtonOptions RefreshButton = new() { Text = "Обновить", Icon = Icons.Material.Filled.Refresh };
     private static readonly ClayToolbarButtonOptions CloseButton = new() { Text = "Отмена", Icon = Icons.Material.Filled.Close };
     private readonly ClaySelectOptions AddressOptions = new() { Label = "E-mail адрес", Required = true, AutoSelectSingle = true };
     private readonly ClayTextAreaOptions TextOptions = new() { Label = "Список адресов", Lines = 12, DraftKey = "slbl.text" };
@@ -342,7 +340,7 @@ public partial class SlBlForm : IAsyncDisposable
     private Task PersistListDraftAsync() => _draft!.SaveTypedScopeAsync(DraftScope,
         JsonSerializer.Serialize(new ListDraft(_address!, _kind!.Value, _original, _text, _needsReview, _partialIntent, _differences)), _lifetime.Token);
 
-    private async Task SaveAsync()
+    private async Task SaveAsync(bool close)
     {
         if (!CanSave || _draft is not { } registration || _address is null || _kind is not { } kind || _sync is null)
             return;
@@ -384,6 +382,7 @@ public partial class SlBlForm : IAsyncDisposable
             _differences = result.Differences;
             if (result.Outcome == SlBlOutcome.Unknown)
             {
+                _uncertain = true;
                 _error = "Результат синхронизации неизвестен. Требуется сверка.";
                 return;
             }
@@ -397,11 +396,10 @@ public partial class SlBlForm : IAsyncDisposable
                 return;
             }
             RecordVerified(intent);
-            if (await FinishVerifiedAsync(registration, ct))
+            if (await FinishVerifiedAsync(registration, ct) && close)
             {
                 var decision = await ReadCloseDecisionAsync(ct);
-                if (!Dirty && !_rawPending && decision.Scope is not { HasRaw: true } &&
-                    await ConfirmAsync($"{VerifiedMessage}\nЗакрыть форму?", "Сообщение"))
+                if (!Dirty && !_rawPending && decision.Scope is not { HasRaw: true })
                     await CloseOwnedDraftAsync(decision, () => CloseAfterVerifiedAsync(ct), ct);
             }
         }

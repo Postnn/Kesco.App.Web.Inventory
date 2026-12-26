@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @page "/Equipment/EquipmentIns"
 @layout Kesco.App.Web.Inventory.Components.Layout.EntityFormLayout
 @using Clayzor.Lib.Entities
@@ -31,21 +32,26 @@
                 Loading="@(_loading || _saving)"
                 LoadingText="@(_saving ? "Создание оборудования…" : "Загрузка формы…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="_okOptions" Disabled="@(_loading || _saving || !_loaded || !_canEdit || CreationBlocked)" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="_applyOptions" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="_refreshOptions" Disabled="@(_loading || _saving || _applyingCreationRaw)" OnClick="RefreshAsync" />
-            @if (_createdEquipmentId is not null && !CreationBlocked)
-            {
-                <ClayToolbarButton Options="_openCreatedOptions" Disabled="@_saving" OnClick="OpenCreatedEquipment" />
-                <ClayToolbarButton Options="_newCreationOptions" Disabled="@_saving" OnClick="BeginAnotherCreationAsync" />
-            }
-            @if (_draftNeedsReview && !_sourceUnavailable)
-            {
-                <ClayToolbarButton Options="_reviewCreationOptions" Disabled="@(_saving || _creationRawPending)" OnClick="AcceptCreationBaselineAsync" />
-            }
-            <ClayToolbarButton Options="_cancelOptions" Disabled="@(_saving || _loading || _applyingCreationRaw || _pendingCreationClose is not null)" OnClick="CancelAsync" />
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(IsModified || _creationRawPending)" SaveBlocked="@(!CanSave)"
+            OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="StateHasChanged"
+            OnEditorCancel="CancelAsync"
+            IsNew="true">
+            <BeforeCancel>
+                @if (_creationRawPending || _editorSaveFailed || _pendingCreationClose is not null || _sourceUnavailable || _draftNeedsReview)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshAsync" />
+                }
+                @if (_createdEquipmentId is not null && !CreationBlocked)
+                {
+                    <ClayToolbarButton Options="_openCreatedOptions" Disabled="@_saving" OnClick="OpenCreatedEquipment" />
+                    <ClayToolbarButton Options="_newCreationOptions" Disabled="@_saving" OnClick="BeginAnotherCreationAsync" />
+                }
+                @if (_draftNeedsReview && !_sourceUnavailable)
+                {
+                    <ClayToolbarButton Options="_reviewCreationOptions" Disabled="@(_saving || _creationRawPending)" OnClick="AcceptCreationBaselineAsync" />
+                }
+            </BeforeCancel>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         @if (_notFound)

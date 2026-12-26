@@ -93,6 +93,7 @@ public partial class PhonePoolAttributeForm
     protected override bool IsDomainRejection(Exception exception) => exception is PhonePoolAttributeRejectedException;
 
     private bool CanDeleteAttribute => !_writePending && !_deleted && _card?.Attribute is not null && _rights?.CanDelete == true;
+    private readonly ClayToolbarButtonOptions _createEmpty = new() { Text = "Создать пустое значение", Title = "Создать атрибут без значения", Icon = Icons.Material.Filled.Add };
     private bool CanApply => !_writePending && !_confirmingDelete && !_retryingRecovery && CanCommit && Editable &&
         (_card?.Attribute is null || Dirty);
     private bool CanCloseOrSave => !Loading && !Busy && !_confirmingDelete && !_retryingRecovery && !ConfirmedCleanupPending &&
@@ -188,6 +189,11 @@ public partial class PhonePoolAttributeForm
 
     private Task ChangeValueAsync(string? value) => _confirmingDelete ? Task.CompletedTask : UpdateDraftAsync(new(value ?? ""));
 
+    private void RefreshFieldNotifications()
+    {
+        if (Draft is { } draft) Validation = PhonePoolAttributeKey.ValidateValue(draft.Value) is { } error ? [error] : [];
+    }
+
     private async Task SaveAsync(bool close)
     {
         if (_confirmingDelete || Loading || Busy || _retryingRecovery || ConfirmedCleanupPending || Draft is not { } draft || _card is not { } original)
@@ -218,6 +224,7 @@ public partial class PhonePoolAttributeForm
             if (close) await CloseAsync();
             else if (original.Attribute is null && Id != saved.Key.RouteId)
                 NavigateAfterConfirmedWrite(Navigation.GetUriWithQueryParameter("id", saved.Key.RouteId));
+            else if (!Dirty) await RefreshAsync();
         });
     }
 

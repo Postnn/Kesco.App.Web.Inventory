@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @page "/Telefon/NumPool"
 @page "/Telefon/NumPool.aspx"
@@ -14,16 +15,16 @@
                 Loading="@(Loading || Busy)"
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
-        <ClayToolbar>
-            <ClayToolbarButton Options="OkButton" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(true))" />
-            <ClayToolbarButton Options="SaveButton" Disabled="@(!CanSave)" OnClick="@(() => SaveAsync(false))" />
-            <ClayToolbarButton Options="ReloadButton" Disabled="@(!CanRefresh)" OnClick="RefreshNumPoolAsync" />
-            <ClayToolbarButton Options="CancelButton" Disabled="@Busy" OnClick="CancelAsync" />
-            @if (CanDelete)
-            {
-                <ClayToolbarButton Options="DeleteButton" Disabled="@(!CanCommit)" OnClick="DeleteAsync" />
-            }
-        </ClayToolbar>
+        <ClayEditorToolbar Modified="@(Dirty || HasEditorTransientChanges)" SaveBlocked="@(!CanSave)"
+            OnCommit="SaveAsync" OnReload="RefreshNumPoolAsync" OnRefreshNotifications="RefreshFieldNotifications"
+            OnEditorCancel="CancelAsync">
+            <AfterCancel>
+                @if (CanDelete)
+                {
+                    <ClayToolbarButton Options="DeleteButton" Disabled="@(!CanCommit)" OnClick="DeleteAsync" />
+                }
+            </AfterCancel>
+        </ClayEditorToolbar>
     </Toolbar>
     <ChildContent>
         @if (Message is not null)
