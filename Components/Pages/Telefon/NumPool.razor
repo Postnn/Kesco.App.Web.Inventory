@@ -18,6 +18,12 @@
         <ClayEditorToolbar Modified="@(Dirty || HasEditorTransientChanges)" SaveBlocked="@(!CanSave)"
             OnCommit="SaveAsync" OnReload="RefreshNumPoolAsync" OnRefreshNotifications="RefreshFieldNotifications"
             OnEditorCancel="CancelAsync">
+            <BeforeRefresh>
+                @if (NeedsEditorRecovery)
+                {
+                    <ClayToolbarButton Options="RecoveryCommand" Disabled="@(!CanRefresh)" OnClick="RefreshAsync" />
+                }
+            </BeforeRefresh>
             <AfterCancel>
                 @if (CanDelete)
                 {

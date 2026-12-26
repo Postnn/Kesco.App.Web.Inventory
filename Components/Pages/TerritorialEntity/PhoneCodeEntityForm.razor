@@ -17,6 +17,12 @@
         <ClayEditorToolbar Modified="@(Dirty || HasEditorTransientChanges)" SaveBlocked="@(!Editable || !CanCommitPhone)"
             OnCommit="SaveAsync" OnReload="RefreshPhoneAsync" OnRefreshNotifications="RefreshFieldNotifications"
             OnEditorCancel="CancelAsync">
+            <BeforeRefresh>
+                @if (NeedsEditorRecovery)
+                {
+                    <ClayToolbarButton Options="RecoveryCommand" Disabled="@(!CanRefresh)" OnClick="RefreshAsync" />
+                }
+            </BeforeRefresh>
             <AfterCancel>
                 @if (CanDelete)
                 {

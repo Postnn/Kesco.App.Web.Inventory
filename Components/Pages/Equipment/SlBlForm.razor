@@ -14,6 +14,10 @@
             OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="@(() => _error = SlBlData.Validate(_text))"
             OnEditorCancel="CloseAsync">
             <BeforeCancel>
+                @if (_needsReview && !_uncertain && !_rawPending && !CompletionPending)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Сверить списки", Icon = Icons.Material.Filled.Compare })" Disabled="_busy" OnClick="RefreshAsync" />
+                }
                 @if (_uncertain || _rawPending || CompletionPending || _pendingDraftClose is not null)
                 {
                     <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshAsync" />
@@ -46,6 +50,7 @@
                 <div class="d-flex flex-wrap gap-2">
                     <MudButton OnClick="@(() => ApplyComparisonAsync(true))" Disabled="@(_busy || _rawPending)">Оставить мой список</MudButton>
                     <MudButton OnClick="@(() => ApplyComparisonAsync(false))" Disabled="@(_busy || _rawPending)">Принять список из базы</MudButton>
+                    <MudButton Disabled="_busy" OnClick="@(() => _comparison = null)">Отмена</MudButton>
                 </div>
             </section>
         }

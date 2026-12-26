@@ -80,6 +80,15 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     protected bool Loading { get; private set; } = true;
     protected bool StorageBlocked { get; private set; }
     protected bool ConfirmedCleanupPending => false;
+    /// <summary>Сверка версий и восстановление ввода без повторной записи.</summary>
+    protected bool NeedsEditorRecovery => _baselineConflict || _restoreIncomplete || _storageRetryRequired;
+    /// <summary>Команда для версий, требующих явного решения.</summary>
+    protected ClayToolbarButtonOptions RecoveryCommand => new()
+    {
+        Text = _baselineConflict ? "Сверить изменения" : "Повторить восстановление",
+        Title = "Сверить данные или восстановить непринятый ввод", Icon = Icons.Material.Filled.Refresh
+    };
+
     protected bool CanRefresh => !Busy && !Loading && !_ramClosePending && (!StorageBlocked || _restoreIncomplete ||
         _storageRetryRequired || _baselineConflict && Editable && Clean is not null && MergeFields.Count > 0);
     protected bool DraftInputSuppressed => Loading || Busy || ConfirmedCleanupPending || _initialStorageFailed || _ramClosePending;
@@ -134,7 +143,8 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
     {
         const string parentMarker = "_clayParentRefresh";
         var currentQuery = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
-        if (currentQuery.TryGetValue(parentMarker, out var registration))
+        if (currentQuery.TryGetValue(parentMarker, out var registration) &&
+            !Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(uri).Query).ContainsKey(parentMarker))
             uri = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(uri, parentMarker, registration.ToString());
         _approvedNavigationTarget = Navigation.ToAbsoluteUri(uri).AbsoluteUri;
         Navigation.NavigateTo(uri, replace: true);
@@ -232,7 +242,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
                 }
                 if (!ReferenceEquals(local, Draft))
                 {
-                    if (!StorageBlocked) Message = "Ввод изменился. Нажмите Обновить для повторной попытки.";
+                    if (!StorageBlocked) Message = "Ввод изменился. Повторите восстановление ввода.";
                     return;
                 }
             }
@@ -245,13 +255,13 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
             if (!Current()) return;
 
             _restoreIncomplete = result.Pending.Count != 0 || !MainRawReady(readiness);
-            if (!StorageBlocked) Message = _restoreIncomplete ? "Часть ввода ожидает восстановления. Нажмите Обновить для повторной попытки." : null;
+            if (!StorageBlocked) Message = _restoreIncomplete ? "Часть ввода ожидает восстановления. Повторите восстановление ввода." : null;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception e) when (e is JSException or InvalidOperationException or SqlException or UnauthorizedAccessException)
         {
             if (Current() && !StorageBlocked)
-                Message = "Не удалось восстановить ввод. Нажмите Обновить для повторной попытки.";
+                Message = "Не удалось восстановить ввод. Повторите восстановление ввода.";
         }
         finally
         {
@@ -755,7 +765,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
             _freshVersion = fresh.Version;
             ApplyFreshMetadata(fresh);
             _readOnlyDraft = !CanRegisterDraft;
-            Message = "Карточка изменилась. Нажмите «Обновить», чтобы сверить изменения.";
+            Message = "Карточка изменилась. Нажмите «Сверить изменения».";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception e) when (e is SqlException or InvalidOperationException or JSException)
@@ -816,7 +826,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
             if (!persisted)
             {
                 StorageBlocked = true;
-                Message = "Не удалось завершить сверку. Ввод не изменён. Нажмите «Обновить», чтобы повторить сверку.";
+                Message = "Не удалось завершить сверку. Ввод не изменён. Нажмите «Сверить изменения» для повтора.";
                 return;
             }
 
@@ -965,13 +975,13 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
             if (!sameBaseline || _originalVersion != _freshVersion)
             {
                 _baselineConflict = StorageBlocked = true;
-                Message = "Карточка изменилась после создания черновика. Нажмите «Обновить» для сверки.";
+                Message = "Карточка изменилась после создания черновика. Нажмите «Сверить изменения».";
             }
         }
         else if (restore.HasDraft)
         {
             _baselineConflict = StorageBlocked = true;
-            Message = "Исходный снимок отсутствует. Нажмите «Обновить» для сверки.";
+            Message = "Исходный снимок отсутствует. Нажмите «Сверить изменения».";
             _draftOriginal = null;
             _originalVersion = null;
         }

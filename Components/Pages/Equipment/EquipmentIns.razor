@@ -37,9 +37,9 @@
             OnEditorCancel="CancelAsync"
             IsNew="true">
             <BeforeCancel>
-                @if (_creationRawPending || _editorSaveFailed || _pendingCreationClose is not null || _sourceUnavailable || _draftNeedsReview)
+                @if ((!_creationServerChecked && _creationDraft != null && !_creationUncertain) || _creationRawPending || _editorSaveFailed || _pendingCreationClose is not null || _sourceUnavailable || _draftNeedsReview)
                 {
-                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" OnClick="RefreshAsync" />
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить восстановление", Title = "Повторить восстановление", Icon = Icons.Material.Filled.Refresh })" Disabled="_checkingCreationAccess" OnClick="RefreshAsync" />
                 }
                 @if (_createdEquipmentId is not null && !CreationBlocked)
                 {

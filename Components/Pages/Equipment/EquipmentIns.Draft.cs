@@ -117,8 +117,9 @@ public partial class EquipmentIns
         _creationServerChecked = false;
         var current = await Service.GetCurrentUserAsync(principal, ct);
         if (!IsCurrent(version)) return false;
-        _creationServerChecked = true;
-        return current?.Id == actor.Id && current.HasRole(Роли.Специалист_по_инвентаризации_оборудования);
+        _creationServerChecked = current?.Id == actor.Id && current.HasRole(Роли.Специалист_по_инвентаризации_оборудования);
+        if (!_creationServerChecked) _validationMessage = "Не подтверждены права на создание оборудования.";
+        return _creationServerChecked;
     }
 
     private async Task ReleaseCreationDraftAsync()

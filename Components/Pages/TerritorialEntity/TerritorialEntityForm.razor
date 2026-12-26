@@ -23,6 +23,10 @@
                 {
                     <ClayToolbarButton Options="DeleteButton" Disabled="@(Dirty || !CanCommit)" OnClick="DeleteTerritoryAsync" />
                 }
+                @if (NeedsEditorRecovery)
+                {
+                    <ClayToolbarButton Options="RecoveryCommand" Disabled="@(!CanRefresh)" OnClick="RefreshAsync" />
+                }
             </BeforeRefresh>
         </ClayEditorToolbar>
     </Toolbar>

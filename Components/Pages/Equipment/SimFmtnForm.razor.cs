@@ -20,7 +20,28 @@ public partial class SimFmtnForm
     private bool _confirmingDelete;
     private string? _fmtnWriteError;
     private string? _savedKeyForNavigation;
-    private bool ChangingIdentity => _savedKeyForNavigation is { } key && Id != key;
+    private bool _closeAfterNavigation, _notifying;
+    private string? _retryPrefix;
+    private bool ChangingIdentity => _retryPrefix != null || _savedKeyForNavigation is { } key && Id != key;
+
+    private async Task RetryPrefixAsync()
+    {
+        if (_notifying || _retryPrefix is not {} target || target != _original?.Prefix) return;
+        var generation = EditorGeneration;
+        _notifying = true;
+        try
+        {
+            if (_savedKeyForNavigation != target && !await NotifyParentBeforeLeavingAsync()) return;
+            if (generation != EditorGeneration || target != _retryPrefix) return;
+            _savedKeyForNavigation = target;
+            NavigateAfterConfirmedWrite(Navigation.GetUriWithQueryParameter("id", target));
+        }
+        catch (Exception e) when (e is InvalidOperationException or JSException or OperationCanceledException)
+        {
+            if (generation == EditorGeneration) Message = "Запись сохранена. Повторите переход к новому префиксу.";
+        }
+        finally { _notifying = false; }
+    }
 
     /// <summary>Необязательный исходный ключ из ссылки.</summary>
     [SupplyParameterFromQuery(Name = "id")] public string? Id { get; set; }
@@ -120,12 +141,14 @@ public partial class SimFmtnForm
         if (_savedKeyForNavigation is { } target && Id == target && !Loading)
         {
             _savedKeyForNavigation = null;
-            if (_original?.Prefix == target && !StorageBlocked && !Dirty) await CloseAsync();
+            if (_closeAfterNavigation && _original?.Prefix == target && !StorageBlocked && !Dirty) await CloseAsync();
         }
     }
 
     protected override async Task<SimFmtnFields?> LoadCardAsync(CancellationToken routeToken)
     {
+        _retryPrefix = null;
+        if (_savedKeyForNavigation != Id) _savedKeyForNavigation = null;
         _original = null;
         _deleted = false;
         if (!_access.CanRead) { Message = "Нет доступа к справочнику FMTN."; return null; }
@@ -180,9 +203,9 @@ public partial class SimFmtnForm
         }
         if (Id != _original!.Prefix)
         {
-            _savedKeyForNavigation = _original.Prefix;
-            if (await NotifyParentBeforeLeavingAsync())
-                NavigateAfterConfirmedWrite(Navigation.GetUriWithQueryParameter("id", _savedKeyForNavigation));
+            _closeAfterNavigation = close;
+            _retryPrefix = _original.Prefix;
+            await RetryPrefixAsync();
             return;
         }
         if (close) await CompleteAsync();

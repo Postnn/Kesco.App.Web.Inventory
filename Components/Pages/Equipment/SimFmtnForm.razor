@@ -16,8 +16,19 @@
                 LoadingText="@(Busy ? "Выполнение операции…" : "Загрузка формы…")">
     <Toolbar>
         <ClayEditorToolbar Modified="@(Dirty)" SaveBlocked="@(!Editable || !CanCommit || _confirmingDelete || ChangingIdentity || _deleted)"
-            OnCommit="SaveAsync" OnReload="RefreshAsync" OnRefreshNotifications="@(() => { if (Draft is { } fields) Validation = fields.Validate(); })"
+            OnCommit="SaveAsync" OnReload="@(() => ChangingIdentity ? Task.CompletedTask : RefreshAsync())" OnRefreshNotifications="@(() => { if (Draft is { } fields) Validation = fields.Validate(); })"
             OnEditorCancel="CancelAsync">
+            <BeforeRefresh>
+                @if (_retryPrefix is not null)
+                {
+                    <ClayToolbarButton Options="@(new ClayToolbarButtonOptions { Text = "Повторить уведомление", Icon = Icons.Material.Filled.Refresh })"
+                                       Disabled="@(Busy || Loading || _notifying)" OnClick="RetryPrefixAsync" />
+                }
+                @if (NeedsEditorRecovery)
+                {
+                    <ClayToolbarButton Options="RecoveryCommand" Disabled="@(!CanRefresh)" OnClick="RefreshAsync" />
+                }
+            </BeforeRefresh>
             <AfterCancel>
                 @if (CanDelete)
                 {

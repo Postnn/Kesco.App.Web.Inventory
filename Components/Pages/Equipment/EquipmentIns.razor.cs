@@ -682,6 +682,7 @@ public partial class EquipmentIns : IAsyncDisposable
     private async Task OpenEmployeeViewAsync(Employee employee) =>
         await JS.InvokeVoidAsync("clayOpen", BuildEditUrl(Configuration["URI_user_form"]!, employee.Id), "_blank");
 
+    private bool _checkingCreationAccess;
     private async Task RefreshAsync()
     {
         if (_applyingCreationRaw || _saving || _creationDraftClosed) return;
@@ -708,8 +709,19 @@ public partial class EquipmentIns : IAsyncDisposable
         if (!_creationServerChecked && CurrentUser is { } actor &&
             actor.HasRole(Роли.Специалист_по_инвентаризации_оборудования))
         {
+            if (_checkingCreationAccess) return;
+            _checkingCreationAccess = true;
             var version = _operationVersion;
-            await ReadCreationServerStateAsync(actor, await PrincipalAsync(), version, _pageCts.Token);
+            try
+            {
+                if (await ReadCreationServerStateAsync(actor, await PrincipalAsync(), version, _pageCts.Token) && IsCurrent(version))
+                    _validationMessage = null;
+            }
+            catch (Exception ex) when (ex is TimeoutException or Microsoft.Data.SqlClient.SqlException)
+            {
+                if (IsCurrent(version)) _validationMessage = "Не удалось проверить права. Повторите восстановление.";
+            }
+            finally { _checkingCreationAccess = false; }
             return;
         }
         if (_editorSaveFailed)

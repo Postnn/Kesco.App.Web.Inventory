@@ -535,7 +535,7 @@ public partial class SlBlForm : IAsyncDisposable
             if (latest is null || string.Equals(latest.GetText(intent.Kind), intent.Original, StringComparison.Ordinal))
                 return;
             _needsReview = true;
-            _error = "Список в базе изменился. Нажмите «Обновить» для сверки с черновиком.";
+            _error = "Список в базе изменился. Нажмите «Сверить списки» для сверки с черновиком.";
         }
         catch (Exception) when (!ct.IsCancellationRequested) { }
     }
@@ -572,7 +572,7 @@ public partial class SlBlForm : IAsyncDisposable
             if (!await ConfirmRawReadyAsync(registration, ct)) return;
             if (!string.Equals(await ReadEditorTextAsync(ct), comparison.Local, StringComparison.Ordinal))
             {
-                _error = "Локальный текст изменился. Нажмите «Обновить» для новой сверки.";
+                _error = "Локальный текст изменился. Нажмите «Сверить списки» для новой сверки.";
                 return;
             }
 
@@ -589,7 +589,7 @@ public partial class SlBlForm : IAsyncDisposable
             if (!await ConfirmRawReadyAsync(registration, ct)) return;
             if (!await registration.RebaseScopeAsync(DraftScope, comparison.Storage.Revision, snapshot, rawToDiscard, ct))
             {
-                _error = "Черновик изменился после сверки. Нажмите «Обновить» и проверьте новый снимок.";
+                _error = "Черновик изменился после сверки. Нажмите «Сверить списки» и проверьте новый снимок.";
                 return;
             }
 
