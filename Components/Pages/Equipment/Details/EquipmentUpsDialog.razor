@@ -255,9 +255,7 @@
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
-            _error = ex is InvalidOperationException
-                ? ex.Message
-                : "Не удалось загрузить выбранный сервер. Повторите попытку.";
+            _error = ReportedByPanel(ex) ? null : ex.Message;
         }
         finally
         {

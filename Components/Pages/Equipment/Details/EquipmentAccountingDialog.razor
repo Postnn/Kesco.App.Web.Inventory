@@ -194,6 +194,7 @@
             }
             catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or UnauthorizedAccessException)
             {
+                if (ReportedByPanel(ex)) return;
                 documentError = "Не удалось проверить доступность документа списания. Повторите попытку.";
             }
             finally { _checkingDocument = false; }

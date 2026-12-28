@@ -488,17 +488,16 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         _returning = true;
         try
         {
-            if (!TerritorialEntityRoutes.TryRoots(RootIds, Root, Parent, out var roots) ||
-                !await TerritorialEntityData.SelectionInScopeAsync(Db, ids, roots, _lifetime.Token))
-            {
-                if (IsCurrent(generation)) _message = "Одна из выбранных территорий больше недоступна.";
-                return;
-            }
-            if (!IsCurrent(generation)) return;
-            object payload = _items ? await TerritorialEntityData.SelectionItemsAsync(Db, ids, roots, _lifetime.Token) : ids;
+            if (!TerritorialEntityRoutes.TryRoots(RootIds, Root, Parent, out var roots)) throw new FormatException();
+            var items = await TerritorialEntityData.SelectionItemsAsync(Db, ids, roots, _lifetime.Token);
+            object payload = _items ? items : ids;
             if (!IsCurrent(generation)) return;
             if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, payload) &&
                 IsCurrent(generation)) ShowFailure("Не удалось вернуть выбор в вызывающее окно.");
+        }
+        catch (FormatException)
+        {
+            if (IsCurrent(generation)) _message = "Проверьте доступность территорий. Снимите отметку с предка или потомка и повторите выбор.";
         }
         catch (Exception)
         {

@@ -359,7 +359,8 @@
             ClearSecrets();
             _retryRequiresReopen |= _pendingRawRetry;
             _secretReady = false;
-            _loadError = ex is UnauthorizedAccessException or InvalidOperationException and not EquipmentSimStorageException
+            _loadError = ReportedByPanel(ex) ? string.Empty
+                : ex is UnauthorizedAccessException or InvalidOperationException and not EquipmentSimStorageException
                 ? ex.Message
                 : "Не удалось прочитать коды SIM. Повторите чтение; сохранение заблокировано.";
         }
@@ -388,9 +389,7 @@
             if (!IsReadinessCurrent(version, equipmentId) || contractVersion != _contractVersion || contractId != ContractId)
                 return;
             _contractReadFailed = true;
-            _loadError = ex is Microsoft.Data.SqlClient.SqlException
-                ? "Не удалось загрузить восстановленный договор. Выбор и лицо ПДн сохранены; повторите чтение."
-                : ex.Message;
+            _loadError = ReportedByPanel(ex) ? string.Empty : ex.Message;
         }
     }
 
@@ -472,7 +471,7 @@
         catch (Exception ex) when (ex is UnauthorizedAccessException or Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
             if (Current())
-                _error = "Не удалось определить лицо персональных данных. Текущий выбор не изменён. Повторите попытку.";
+                _error = ReportedByPanel(ex) ? null : "Не удалось определить лицо персональных данных. Текущий выбор не изменён. Повторите попытку.";
             return;
         }
         if (Current())
@@ -505,6 +504,7 @@
         {
             if (!IsAdvisoryCurrent(version, selectionRevision, equipmentId, contractId, personId))
                 return;
+            if (ReportedByPanel(ex)) return;
             _personalDataAdvisoryError = "Не удалось проверить соответствие лица ПДн. Выбор сохранён; это не отрицательный результат проверки.";
             if (!Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(ex))
                 _personalDataAdvisoryError += " " + ex.Message;

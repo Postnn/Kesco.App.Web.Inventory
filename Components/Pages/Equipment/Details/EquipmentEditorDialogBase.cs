@@ -16,6 +16,13 @@ public interface IEquipmentDeferredRawRestore { }
 /// <typeparam name="TDraft">Тип пользовательского черновика.</typeparam>
 public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase, IDisposable
 {
+    [Inject] private IServiceProvider SqlServices { get; set; } = null!;
+
+    /// <summary>Отказ уже зарегистрирован в общей панели активного диалога.</summary>
+    protected bool ReportedByPanel(Exception error) =>
+        SqlServices.GetService(typeof(Clayzor.Lib.Web.Controls.ClayErrorService)) is Clayzor.Lib.Web.Controls.ClayErrorService panel &&
+        (panel.IsCurrent(error) || error.InnerException != null && ReportedByPanel(error.InnerException));
+
     private EquipmentEditorContext? _attachedContext;
     private bool _draftStateRestored;
     private string? _lastPublishedDraftState;
