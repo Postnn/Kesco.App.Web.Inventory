@@ -68,6 +68,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private bool _disposed;
     private bool _loadPending;
     [SupplyParameterFromQuery(Name = "selectedids")] public string? SelectedIdsQuery { get; set; }
+    private bool _items;
     private readonly SortedSet<int> _checked = [];
     private string? _selectionStorageKey;
     private bool _changingSelection;
@@ -77,6 +78,7 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     private string? _windowViewKey;
     private long _generation;
     private string? _context;
+    private bool _focusPending, _focusReady;
 
     /// <inheritdoc />
     protected override void OnParametersSet()
@@ -97,6 +99,8 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
         _checked.Clear();
         _selectionStorageKey = null;
         _loadPending = true;
+        _focusReady = false;
+        _focusPending = true;
         _loading = true;
         _message = null;
         _failureMessage = null;
@@ -117,6 +121,18 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
     {
         if (!_loadPending)
         {
+            if (_focusPending && _tree != null && !_loading)
+            {
+                // Первый рендер QuickSearch получает ещё пустой @ref дерева.
+                if (!_focusReady)
+                {
+                    _focusReady = true;
+                    StateHasChanged();
+                    return;
+                }
+                _focusPending = false;
+                await JS.InvokeAsync<bool>("clayGridInline.focusFirst", ".territorial-search-tree-actions .clay-tree-quick-search input");
+            }
             if (ReturnMode is null && _treeOptions is not null)
             {
                 try { await EnsureRefreshRegistrationAsync(); }
@@ -201,7 +217,9 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
             }));
             if (_disposed || generation != _generation) return;
             var query = Clayzor.Lib.Web.Controls.Services.ClayPageQuery.Parse(new Uri(Navigation.Uri),
-                "CLID", "return", "rootids", "root", "parent", "requestId", "returnOrigin", "sharedArea", "sharedPane", "selectedids");
+                "CLID", "return", "rootids", "root", "parent", "requestId", "returnOrigin", "sharedArea", "sharedPane", "selectedids", "returnFormat", "returnAck");
+            _items = query.TryGetValue("returnFormat", out var format) && format == "items";
+            if (format.Count != 0 && !_items && format != "ids") throw new FormatException("Неверный формат возврата.");
             _persistView = ReturnMode is null && roots is null && query.Keys.All(key => key == "CLID") &&
                 (!query.TryGetValue("CLID", out var clid) || int.TryParse(clid, out _clid) && _clid >= 0);
             if (!_persistView)
@@ -477,7 +495,9 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 return;
             }
             if (!IsCurrent(generation)) return;
-            if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, ids) &&
+            object payload = _items ? await TerritorialEntityData.SelectionItemsAsync(Db, ids, roots, _lifetime.Token) : ids;
+            if (!IsCurrent(generation)) return;
+            if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, payload) &&
                 IsCurrent(generation)) ShowFailure("Не удалось вернуть выбор в вызывающее окно.");
         }
         catch (Exception)
@@ -547,7 +567,9 @@ public partial class TerritorialEntitySearch : IAsyncDisposable, Clayzor.Lib.Web
                 return;
             }
             if (_disposed || generation != _generation) return;
-            if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, id) &&
+            object payload = _items ? await TerritorialEntityData.SelectionItemsAsync(Db, [id], roots, _lifetime.Token) : id;
+            if (!IsCurrent(generation)) return;
+            if (!await JS.InvokeAsync<bool>("claySelectAdvancedSearch.returnValue", _lifetime.Token, RequestId, payload) &&
                 IsCurrent(generation)) ShowFailure("Не удалось передать выбранную территорию в вызывающее окно.");
         }
         catch (OperationCanceledException) when (_disposed) { }

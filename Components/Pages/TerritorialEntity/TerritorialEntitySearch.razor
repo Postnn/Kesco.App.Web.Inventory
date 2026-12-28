@@ -89,10 +89,12 @@
 }
 @if (ReturnMode == "2" && _treeOptions is not null)
 {
+    <span>Выбрано: @_checked.Count</span>
     <MudButton Disabled="@(_returning || _changingSelection)" OnClick="ReturnMultipleAsync">Сохранить</MudButton>
 }
 @if (ReturnMode is "1" or "2")
 {
+    <span>Выбрано: @_checked.Count</span>
     <MudButton Disabled="@(_returning || _changingSelection)" OnClick="CloseAsync">Отмена</MudButton>
 }
 </ClaySearchPage>
