@@ -94,7 +94,6 @@
 }
 @if (ReturnMode is "1" or "2")
 {
-    <span>Выбрано: @_checked.Count</span>
     <MudButton Disabled="@(_returning || _changingSelection)" OnClick="CloseAsync">Отмена</MudButton>
 }
 </ClaySearchPage>
