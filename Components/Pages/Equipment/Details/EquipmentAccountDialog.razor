@@ -6,6 +6,7 @@
 <MudDialog>
     <TitleContent>@(IsEdit ? "Изменение учётной записи" : "Новая учётная запись")</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentAccount" />
         @if (IsEdit && ActivePresenceTarget is null)
         {
@@ -46,25 +47,26 @@
         </div>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_loading || _readinessInFlight || _saving || CancelPending)" />
-        @if (_readFailed && !_pendingRawRetry)
-        {
-            <ClayToolbarButton Options="_retryButtonOptions" OnClick="LoadSecretsAndRawAsync" Disabled="@(_loading || _readinessInFlight || CancelPending)" />
-        }
-        @if (IsEdit && DeleteAccount is not null)
-        {
-            <ClayToolbarButton Options="DeleteButtonOptions" OnClick="DeleteAsync"
-                               Disabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending || _versionConflict || string.IsNullOrEmpty(OriginalVersion))" />
-        }
-        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending)" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending)"
+                           OnApply="@(() => SubmitAsync(false))" ApplyDisabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending)"
+                           OnCancel="CancelScopedAsync" CancelDisabled="@(_loading || _readinessInFlight || _saving || CancelPending)">
+            <Leading>
+                @if (_readFailed && !_pendingRawRetry)
+                {
+                    <ClayToolbarButton Options="_retryButtonOptions" OnClick="LoadSecretsAndRawAsync" Disabled="@(_loading || _readinessInFlight || CancelPending)" />
+                }
+                @if (IsEdit && DeleteAccount is not null)
+                {
+                    <ClayToolbarButton Options="DeleteButtonOptions" OnClick="DeleteAsync"
+                                       Disabled="@(_loading || _readinessInFlight || _readFailed || _saving || _saveBlocked || CancelPending || _versionConflict || string.IsNullOrEmpty(OriginalVersion))" />
+                }
+            </Leading>
+        </ClayDialogActions>
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _retryButtonOptions = new() { Text = "Повторить" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
+    private readonly ClayToolbarButtonOptions _retryButtonOptions = new() { Text = "Повторить", Icon = Icons.Material.Filled.Refresh };
     private ElementReference _sensitiveCancelRoot;
 
     /// <inheritdoc />

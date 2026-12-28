@@ -1,8 +1,10 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using MudBlazor
 
 <MudDialog>
     <TitleContent><MudText Typo="Typo.h6">Сверка карточки</MudText></TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <div class="d-flex flex-column gap-3">
             <MudText>Для каждого поля выберите значение, которое должно остаться в карточке.</MudText>
             @foreach (var conflict in Conflicts)
@@ -23,8 +25,7 @@
         </div>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Отмена</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_choices.Count != Conflicts.Count)" OnClick="Confirm">Применить выбор</MudButton>
+        <ClayDialogActions OnConfirm="Confirm" ConfirmDisabled="@(_choices.Count != Conflicts.Count)" OnCancel="Cancel" />
     </DialogActions>
 </MudDialog>
 

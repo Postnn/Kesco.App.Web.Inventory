@@ -2463,6 +2463,8 @@ public partial class EquipmentForm : IDisposable, IAsyncDisposable
             }
             catch (Exception ex) when (FindSqlException(ex) is not null)
             {
+                if (Errors.IsCurrent(FindSqlException(ex)!))
+                    return new EquipmentEditorSaveResult(EquipmentEditorSaveStatus.Rejected);
                 return EquipmentEditorSaveResult.Reject($"Команда «{operationName}» не выполнена. Ввод сохранён.");
             }
             catch (Exception ex) when (ex is System.Data.SqlTypes.SqlTypeException or InvalidOperationException or UnauthorizedAccessException)

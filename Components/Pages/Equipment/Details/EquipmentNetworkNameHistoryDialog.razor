@@ -10,6 +10,7 @@
 <MudDialog>
     <TitleContent>История сетевых имён</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.Equipment" />
         @if (!IsCurrent())
         {
@@ -21,11 +22,7 @@
         }
         else if (_readFailed)
         {
-            <MudAlert Severity="Severity.Error">
-                <div>Не удалось загрузить историю сетевых имён.</div>
-                <ClayInlineErrorDetails Text="@_error" />
-                <ClayToolbarButton Options="_retryButtonOptions" OnClick="LoadAsync" />
-            </MudAlert>
+            <ClayToolbarButton Options="_retryButtonOptions" OnClick="LoadAsync" />
         }
         else
         {
@@ -55,7 +52,7 @@
         }
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_closeButtonOptions" OnClick="Close" />
+        <ClayDialogActions OnCancel="Close" CancelText="Закрыть" />
     </DialogActions>
 </MudDialog>
 
@@ -63,12 +60,11 @@
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
     private bool _loading;
-    private string? _error;
+    private Exception? _readError;
     private bool _readFailed;
     private IReadOnlyList<EquipmentNetworkNameHistory> _items = [];
     private IReadOnlyDictionary<DateTime, DateTime> _localDates = new Dictionary<DateTime, DateTime>();
     private readonly ClayToolbarButtonOptions _retryButtonOptions = new() { Text = "Повторить" };
-    private readonly ClayToolbarButtonOptions _closeButtonOptions = new() { Text = "Закрыть" };
     private readonly ClayGridOptions _gridOptions = new()
     {
         Id = "equipment-network-history",
@@ -105,7 +101,6 @@
         if (_disposed || _loading || !IsCurrent()) return;
 
         _loading = true;
-        _error = null;
         _readFailed = false;
         _items = [];
         try
@@ -118,6 +113,8 @@
             if (_disposed || !IsCurrent()) return;
 
             _localDates = localDates;
+            if (_readError != null) ErrorService.ClearIfCurrent(_readError);
+            _readError = null;
             _items = items;
             _gridOptions.AutoHeight = items.Count <= 10;
         }
@@ -128,7 +125,9 @@
             if (!_disposed && IsCurrent())
             {
                 _readFailed = true;
-                _error = ErrorService.PresentInline(exception);
+                _readError = exception;
+                if (!Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(exception))
+                    ErrorService.ReportOperationFailure("Не удалось загрузить историю сетевых имён.", exception);
             }
         }
         finally

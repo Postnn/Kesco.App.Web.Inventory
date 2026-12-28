@@ -14,6 +14,7 @@
 <MudDialog>
     <TitleContent>Подключение UPS #@UpsEquipmentId</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentUps" />
         @EditorPresence
         @CommittedBaselineNotice
@@ -111,15 +112,13 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelUpsAsync" Disabled="@(_saving || _confirmingServerRemoval || CancelPending)" />
-        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_saving || _confirmingServerRemoval || _saveBlocked || RawRestoreBlocked || BaselineError is not null || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _confirmingServerRemoval || _saveBlocked || RawRestoreBlocked || BaselineError is not null || CancelPending)" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(_saving || _confirmingServerRemoval || _saveBlocked || RawRestoreBlocked || BaselineError is not null || CancelPending)"
+                           OnApply="@(() => SubmitAsync(false))" ApplyDisabled="@(_saving || _confirmingServerRemoval || _saveBlocked || RawRestoreBlocked || BaselineError is not null || CancelPending)"
+                           OnCancel="CancelUpsAsync" CancelDisabled="@(_saving || _confirmingServerRemoval || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClayToolbarButtonOptions _addButtonOptions = new() { Text = "Добавить" };
     private bool _missingServer;
     private bool _confirmingServerRemoval;

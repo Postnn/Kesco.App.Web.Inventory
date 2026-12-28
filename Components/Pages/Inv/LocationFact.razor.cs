@@ -73,19 +73,8 @@ public partial class LocationFact : IAsyncDisposable
             _pageMessageSeverity = Severity.Warning;
         }
     }
-    private string? _dialogMessage;
-    private bool _dialogWriteFailed;
-    private Exception? _dialogFailureDetails;
-    private string? DialogError
-    {
-        get => _dialogMessage;
-        set
-        {
-            _dialogMessage = value;
-            _dialogWriteFailed = false;
-            _dialogFailureDetails = null;
-        }
-    }
+    private string? DialogError { get; set; }
+    [Inject] private Clayzor.Lib.Web.Controls.ClayErrorService Errors { get; set; } = null!;
     private string _notes = "";
     private bool _itOnly;
     private bool _scanner;
@@ -543,15 +532,13 @@ public partial class LocationFact : IAsyncDisposable
         catch (Exception e)
         {
             if (_disposed) return;
-            DialogError = e switch
-            {
-                LocationFactConflict or LocationFactRelocationFailure or UnauthorizedAccessException => e.Message,
-                _ => "Не удалось записать результат инвентаризации."
-            };
             _conflict = e is LocationFactConflict;
-            _dialogWriteFailed = !_conflict;
-            if (e is not (LocationFactConflict or UnauthorizedAccessException))
-                _dialogFailureDetails = e;
+            if (!Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(e))
+            {
+                if (e is LocationFactConflict or UnauthorizedAccessException) DialogError = e.Message;
+                else Errors.ReportOperationFailure(e is LocationFactRelocationFailure ? e.Message :
+                    "Не удалось записать результат инвентаризации.", e);
+            }
             if (!_dialogVisible) ShowDialog();
         }
         finally { _busy = false; }
@@ -612,7 +599,7 @@ public partial class LocationFact : IAsyncDisposable
         }
         catch (Exception error) when (error is SqlException or TimeoutException or UnauthorizedAccessException or InvalidOperationException)
         {
-            if (Current()) DialogError = "Не удалось подтвердить доступ к инвентаризации.";
+            if (Current() && !Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(error)) DialogError = "Не удалось подтвердить доступ к инвентаризации.";
         }
     }
 
@@ -630,7 +617,7 @@ public partial class LocationFact : IAsyncDisposable
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _comparison = null;
-            DialogError = "Не удалось перечитать данные для сверки.";
+            if (!Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(e)) DialogError = "Не удалось перечитать данные для сверки.";
         }
         finally { _busy = false; }
     }
@@ -739,7 +726,7 @@ public partial class LocationFact : IAsyncDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is JSException or InvalidOperationException or SqlException or TimeoutException or UnauthorizedAccessException)
         {
-            if (Current()) DialogError = "Не удалось завершить отмену. Ввод сохранён.";
+            if (Current() && !Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(error)) DialogError = "Не удалось завершить отмену. Ввод сохранён.";
         }
         finally { _busy = false; }
     }

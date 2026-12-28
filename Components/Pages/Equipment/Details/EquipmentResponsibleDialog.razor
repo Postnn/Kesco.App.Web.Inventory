@@ -14,6 +14,7 @@
 <MudDialog>
     <TitleContent>@Title</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentResponsible" />
         @EditorPresence
         <ClayEditorFocusScope @key="ScopedInputVersion" Label="Ответственный за оборудование" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked)" Inert="@CancelPending" AdvanceOnEnter="true">
@@ -97,14 +98,13 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _saveBlocked || RawRestoreBlocked || CancelPending)" />
+        <ClayDialogActions ConfirmText="@ActionText"
+                           OnConfirm="Apply" ConfirmDisabled="@(_saving || _saveBlocked || RawRestoreBlocked || CancelPending)"
+                           OnCancel="CancelScopedAsync" CancelDisabled="@(_saving || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClaySelectOptions _employeeOptions = new() { Label = "Сотрудник", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Required = true, Placeholder = "Выберите сотрудника", DraftKey = "responsible.employee" };
     private readonly ClaySelectOptions _locationOptions = new() { Label = "Новое расположение", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите расположение", DraftKey = "responsible.location" };
     private readonly ClayDateTimeOptions _fromOptions = new() { Label = "С", LabelPlacement = ClayLabelPlacement.Left, Required = true, DateDraftKey = "responsible.from-date", TimeDraftKey = "responsible.from-time" };
@@ -213,7 +213,6 @@
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
-        _okButtonOptions.Text = ActionText;
         if (!_originalInitialized && Mode != EquipmentResponsibleDialogMode.Issue &&
             (Original is not null || FreshOriginal is not null))
         {

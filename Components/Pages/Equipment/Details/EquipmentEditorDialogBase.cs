@@ -44,11 +44,8 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
         builder.CloseComponent();
     };
 
-    /// <summary>Параметры сохранения с продолжением редактирования.</summary>
-    protected static ClayToolbarButtonOptions ApplyButtonOptions { get; } = new() { Text = "Применить" };
-
     /// <summary>Команда удаления, доступная только для сохранённой записи.</summary>
-    protected static ClayToolbarButtonOptions DeleteButtonOptions { get; } = new() { Text = "Удалить", Icon = Icons.Material.Filled.Delete };
+    protected static ClayToolbarButtonOptions DeleteButtonOptions { get; } = new() { Text = "Удалить", Color = Color.Error, Icon = Icons.Material.Filled.Delete };
 
     /// <summary>Переиспользует родительскую операцию удаления и закрывает окно только после подтверждения записи.</summary>
     protected async Task DeleteSavedAsync(Func<Task<EquipmentEditorSaveResult?>> delete)

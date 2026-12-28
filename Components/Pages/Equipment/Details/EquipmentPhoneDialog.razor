@@ -8,6 +8,7 @@
 <MudDialog>
     <TitleContent>@DialogTitle</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="@OwnerHelp" />
         @EditorPresence
         <ClayEditorFocusScope Label="@DialogTitle" Ready="@(IsEditorCurrent() && !_saving && !_saveBlocked && !RawRestoreBlocked && (TelDraft is null || TelDraft.CanApply))" AdvanceOnEnter="true">
@@ -33,8 +34,8 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelEditorAsync" Disabled="@(TelDraft is null ? _saving || CancelPending : TelDraft.Busy)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(ReturnDateError is not null || (TelDraft is null ? _saving || CancelPending || _saveBlocked || RawRestoreBlocked : !TelDraft.CanApply))" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(ReturnDateError is not null || (TelDraft is null ? _saving || CancelPending || _saveBlocked || RawRestoreBlocked : !TelDraft.CanApply))"
+                           OnCancel="CancelEditorAsync" CancelDisabled="@(TelDraft is null ? _saving || CancelPending : TelDraft.Busy)" />
     </DialogActions>
 </MudDialog>
 
@@ -48,8 +49,6 @@
         }
     }
 
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClayDatePickerOptions _dateOptions = new() { Label = "Срок возврата", LabelPlacement = ClayLabelPlacement.Left, DraftKey = "phone.return-date" };
     private readonly ClayTextAreaOptions _notesOptions = new() { Label = "Примечание", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 300, Lines = 2, DraftKey = "phone.notes" };
 

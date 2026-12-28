@@ -7,6 +7,7 @@
 <MudDialog Class="equipment-viewport-dialog">
     <TitleContent>Конфигурация компьютера</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentComputer" />
         @EditorPresence
         @CommittedBaselineNotice
@@ -153,15 +154,13 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
-        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked || _loadError is not null)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked || _loadError is not null)" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked || _loadError is not null)"
+                           OnApply="@(() => SubmitAsync(false))" ApplyDisabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked || _loadError is not null)"
+                           OnCancel="CancelScopedAsync" CancelDisabled="@(_saving || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClayDropDownListOptions _configurationOptions = new() { AdvanceFocusOnSelection = true };
     private readonly ClayNumberOptions _ramOptions = new() { Min = 0, Precision = 0, DraftKey = "computer.ram" };
     private readonly ClayNumberOptions _ssdOptions = new() { Min = 0, Precision = 0, DraftKey = "computer.ssd" };

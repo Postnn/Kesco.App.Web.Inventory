@@ -11,6 +11,7 @@
 <MudDialog>
     <TitleContent>Тестирование UPS</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentUps" />
         @if ((OwnerCurrent?.Invoke() ?? true) && PresenceTarget is not null)
         {
@@ -75,14 +76,12 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelAsync" Disabled="@(_cancelPending || _reviewingUncheckedServers)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(RawNotReady || _cancelPending || _reviewingUncheckedServers)" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(RawNotReady || _cancelPending || _reviewingUncheckedServers)"
+                           OnCancel="CancelAsync" CancelDisabled="@(_cancelPending || _reviewingUncheckedServers)" />
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private string? _dateWarning;
     private bool _reviewingUncheckedServers;
     private string[] _reviewedServerNames = [];

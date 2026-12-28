@@ -9,6 +9,7 @@
 <MudDialog>
     <TitleContent>@(IsEdit ? "Редактировать телефонный номер параллельного вызова" : "Новый параллельный вызов")</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         @if (PresenceTarget is { } target)
         {
             <ClayPresencePanel Target="target" />
@@ -52,13 +53,16 @@
         }
     </DialogContent>
     <DialogActions>
-        @if (IsEdit && DeleteCall is not null)
-        {
-            <ClayToolbarButton Options="_deleteButton" OnClick="DeleteAsync" Disabled="@(_confirmingDelete || TelDraft?.CanApply == false)" />
-        }
-        <ClayToolbarButton Options="_cancelButton" OnClick="Cancel" Disabled="@(_confirmingDelete || TelDraft?.Busy == true)" />
-        <ClayToolbarButton Options="_okButton" OnClick="Apply" Disabled="@(_confirmingDelete || TelDraft?.CanApply == false)" />
-        <ClayFormActions Form="InventoryFormHelp.Tel" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(_confirmingDelete || TelDraft?.CanApply == false)"
+                           OnCancel="Cancel" CancelDisabled="@(_confirmingDelete || TelDraft?.Busy == true)">
+            <Leading>
+                @if (IsEdit && DeleteCall is not null)
+                {
+                    <ClayToolbarButton Options="_deleteButton" OnClick="DeleteAsync" Disabled="@(_confirmingDelete || TelDraft?.CanApply == false)" />
+                }
+                <ClayFormActions Form="InventoryFormHelp.Tel" />
+            </Leading>
+        </ClayDialogActions>
     </DialogActions>
 </MudDialog>
 
@@ -66,9 +70,7 @@
     private readonly ClayTextBoxOptions _numberOptions = new() { DraftKey = "parallel.number", Required = true, RequiredError = "Укажите номер", MaxLength = 50 };
     private readonly ClayNumberOptions _delayBeforeOptions = new() { DraftKey = "parallel.delay-before", Min = 0, Max = 255, Precision = 0, HideSpinButtons = true };
     private readonly ClayNumberOptions _delayQuickOptions = new() { DraftKey = "parallel.delay-quick", Min = 0, Max = 255, Precision = 0, HideSpinButtons = true };
-    private readonly ClayToolbarButtonOptions _cancelButton = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButton = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
-    private readonly ClayToolbarButtonOptions _deleteButton = new() { Text = "Удалить", Color = Color.Error };
+    private readonly ClayToolbarButtonOptions _deleteButton = new() { Text = "Удалить", Icon = Icons.Material.Filled.Delete, Color = Color.Error };
     private bool _confirmingDelete;
     private string _openingNumber = string.Empty;
     private string? _errorMessage;

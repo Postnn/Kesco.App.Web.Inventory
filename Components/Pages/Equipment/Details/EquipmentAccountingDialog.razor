@@ -13,6 +13,7 @@
 <MudDialog Class="equipment-viewport-dialog">
     <TitleContent>Бухгалтерский учёт</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentAccounting" />
         @EditorPresence
         @{ var baseline = OpeningFieldValue<EquipmentAccounting>(nameof(Value)); }
@@ -105,14 +106,12 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _checkingDocument || CancelPending || _saveBlocked || RawRestoreBlocked)" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(_saving || _checkingDocument || CancelPending || _saveBlocked || RawRestoreBlocked)"
+                           OnCancel="CancelScopedAsync" CancelDisabled="@(_saving || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClaySelectOptions _ownerOptions = new() { Label = "Владелец", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, AutoSelectSingle = true, Placeholder = "Выберите владельца", DraftKey = "accounting.owner" };
     private readonly ClaySelectOptions _tenantOptions = new() { Label = "Арендатор", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите арендатора", DraftKey = "accounting.tenant" };
     private readonly ClaySelectOptions _documentOptions = new() { AdvanceFocusOnSelection = true, AutoSelectSingle = true, Placeholder = "Выберите документ", DraftKey = "accounting.document" };

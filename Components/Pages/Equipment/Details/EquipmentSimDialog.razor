@@ -12,6 +12,7 @@
 <MudDialog>
     <TitleContent>SIM-карта</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentSim" />
         @EditorPresence
         <div @ref="_sensitiveCancelRoot">
@@ -82,25 +83,26 @@
         </div>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending || _readinessInFlight)" />
-        @if (_loadError is not null && !_pendingRawRetry)
-        {
-            <ClayToolbarButton Options="_retryButtonOptions" OnClick="InitializeReadinessAsync" Disabled="@(_loading || _readinessInFlight || CancelPending)" />
-        }
-        @if (HasExisting && DeleteSim is not null)
-        {
-            <ClayToolbarButton Options="DeleteButtonOptions" OnClick="DeleteAsync"
-                               Disabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending || string.IsNullOrEmpty(OriginalVersion))" />
-        }
-        <ClayToolbarButton Options="ApplyButtonOptions" OnClick="@(() => SubmitAsync(false))" Disabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending)" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending)"
+                           OnApply="@(() => SubmitAsync(false))" ApplyDisabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending)"
+                           OnCancel="CancelScopedAsync" CancelDisabled="@(_saving || CancelPending || _readinessInFlight)">
+            <Leading>
+                @if (_loadError is not null && !_pendingRawRetry)
+                {
+                    <ClayToolbarButton Options="_retryButtonOptions" OnClick="InitializeReadinessAsync" Disabled="@(_loading || _readinessInFlight || CancelPending)" />
+                }
+                @if (HasExisting && DeleteSim is not null)
+                {
+                    <ClayToolbarButton Options="DeleteButtonOptions" OnClick="DeleteAsync"
+                                       Disabled="@(_loading || _readinessInFlight || !_ready || _loadError is not null || _saving || _saveBlocked || _versionConflict || CancelPending || string.IsNullOrEmpty(OriginalVersion))" />
+                }
+            </Leading>
+        </ClayDialogActions>
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _retryButtonOptions = new() { Text = "Повторить" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
+    private readonly ClayToolbarButtonOptions _retryButtonOptions = new() { Text = "Повторить", Icon = Icons.Material.Filled.Refresh };
     private readonly ClayToolbarButtonOptions _fillButtonOptions = new() { Text = "Заполнить" };
     private readonly ClayToolbarButtonOptions _nowButtonOptions = new() { Text = "Сейчас" };
     private readonly ClayTextBoxOptions _phoneOptions = new() { Label = "Номер телефона", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 50, DraftKey = "sim.phone" };

@@ -7,6 +7,7 @@
 <MudDialog>
     <TitleContent>Лицензия</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentLicense" />
         @EditorPresence
         @{ var baseline = OpeningFieldValue<EquipmentLicense>(nameof(Value)); }
@@ -84,14 +85,12 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked)" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(_saving || CancelPending || _saveBlocked || RawRestoreBlocked)"
+                           OnCancel="CancelScopedAsync" CancelDisabled="@(_saving || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClayDropDownListOptions _typeOptions = new() { Label = "Тип", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, DraftKey = "license.type" };
     private readonly ClayTextBoxOptions _numberOptions = new() { Label = "Номер лицензиата", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 50, DraftKey = "license.number" };
     private readonly ClayTextBoxOptions _urlOptions = new() { Label = "URL проверки", LabelPlacement = ClayLabelPlacement.Left, MaxLength = 50, DraftKey = "license.url" };

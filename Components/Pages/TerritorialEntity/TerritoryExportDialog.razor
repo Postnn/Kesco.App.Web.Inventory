@@ -4,11 +4,13 @@
 <MudDialog>
     <TitleContent>Выполнить экспорт в 1С</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <iframe src="@Url" title="Экспорт территории в 1С" width="100%" height="220"></iframe>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Close">Закрыть</MudButton>
-        <ClayFormActions Form="InventoryFormHelp.Territory" />
+        <ClayDialogActions OnCancel="Close" CancelText="Закрыть">
+            <Leading><ClayFormActions Form="InventoryFormHelp.Territory" /></Leading>
+        </ClayDialogActions>
     </DialogActions>
 </MudDialog>
 

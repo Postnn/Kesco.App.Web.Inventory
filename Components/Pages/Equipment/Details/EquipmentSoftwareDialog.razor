@@ -12,6 +12,7 @@
 <MudDialog Class="equipment-viewport-dialog equipment-software-dialog">
     <TitleContent>Установленное ПО</TitleContent>
     <DialogContent>
+        <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
         <ClayFormActions Form="InventoryFormHelp.EquipmentSoftware" />
         @EditorPresence
         @{
@@ -74,14 +75,12 @@
         </ClayEditorFocusScope>
     </DialogContent>
     <DialogActions>
-        <ClayToolbarButton Options="_cancelButtonOptions" OnClick="CancelScopedAsync" Disabled="@(_saving || _confirmingUninstall || CancelPending)" />
-        <ClayToolbarButton Options="_okButtonOptions" OnClick="Apply" Disabled="@(_saving || _confirmingUninstall || _saveBlocked || RawRestoreBlocked || CancelPending)" />
+        <ClayDialogActions OnConfirm="Apply" ConfirmDisabled="@(_saving || _confirmingUninstall || _saveBlocked || RawRestoreBlocked || CancelPending)"
+                           OnCancel="CancelScopedAsync" CancelDisabled="@(_saving || _confirmingUninstall || CancelPending)" />
     </DialogActions>
 </MudDialog>
 
 @code {
-    private readonly ClayToolbarButtonOptions _cancelButtonOptions = new() { Text = "Отмена" };
-    private readonly ClayToolbarButtonOptions _okButtonOptions = new() { Text = "OK", Color = Color.Primary, Variant = Variant.Filled };
     private readonly ClaySelectOptions _softwareOptions = new() { Label = "ПО", LabelPlacement = ClayLabelPlacement.Left, AdvanceFocusOnSelection = true, Required = true, SuppressRequiredMessage = true, AutoSelectSingle = true, Placeholder = "Выберите программное обеспечение", DraftKey = "software.software" };
     private readonly ClayTextBoxOptions _installedOptions = new() { Label = "Установлено", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 100, DraftKey = "software.installed" };
     private readonly ClayTextBoxOptions _distributionOptions = new() { Label = "Дистрибутив", LabelPlacement = ClayLabelPlacement.Left, Required = true, MaxLength = 100, DraftKey = "software.distribution" };

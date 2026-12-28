@@ -171,7 +171,7 @@ public abstract class TerritorialEntityCardBase<TState> : ComponentBase, IAsyncD
 
     protected abstract Task<TState?> LoadCardAsync(CancellationToken routeToken);
 
-    protected static ClayToolbarButtonOptions OkButton { get; } = new() { Text = "ОК", Icon = Icons.Material.Filled.Check, Color = Color.Primary, Variant = Variant.Filled };
+    protected static ClayToolbarButtonOptions OkButton { get; } = new() { Text = "OK", Icon = Icons.Material.Filled.Check, Color = Color.Primary, Variant = Variant.Filled };
     protected static ClayToolbarButtonOptions ApplyButton { get; } = new() { Text = "Применить", Icon = Icons.Material.Filled.Save };
     protected static ClayToolbarButtonOptions ReloadButton { get; } = new() { Text = "Обновить", Icon = Icons.Material.Filled.Refresh };
     protected static ClayToolbarButtonOptions CancelButton { get; } = new() { Text = "Отмена", Icon = Icons.Material.Filled.Close };

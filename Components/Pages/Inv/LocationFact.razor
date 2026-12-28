@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @using Clayzor.Lib.Web.Controls.Components.Presence
 @page "/Inv/LocationFact"
 @page "/Inv/LocationFact.aspx"
@@ -95,6 +96,7 @@
                DefaultFocus="@(_askRelocation ? DefaultFocus.Element : DefaultFocus.None)">
         <TitleContent>Подтверждение нахождения оборудования на расположении</TitleContent>
         <DialogContent>
+            <Clayzor.Lib.Web.Controls.Components.ClayErrorBar InDialog="true" />
             <ClayFormActions Form="InventoryFormHelp.LocationFact" />
             @if (GetPresenceTarget() is { } presenceTarget)
             {
@@ -122,16 +124,7 @@
             }
             @if (DialogError is not null)
             {
-                <ClayAlert Severity="@(_dialogWriteFailed ? Severity.Error : Severity.Warning)" Class="mb-2" ContentKey="@DialogError">
-                    @DialogError
-                    @if (_dialogFailureDetails is not null)
-                    {
-                        <details>
-                            <summary>Подробности ошибки</summary>
-                            <pre>@_dialogFailureDetails.ToString()</pre>
-                        </details>
-                    }
-                </ClayAlert>
+                <ClayAlert Severity="Severity.Warning" Class="mb-2" Message="@DialogError" />
             }
             @if (_pending is { } pending)
             {
@@ -180,13 +173,21 @@
         <DialogActions>
             @if (_askRelocation)
             {
-                <MudButton Color="Color.Primary" Disabled="@(!CanSubmitPending)" OnClick="@(() => ConfirmAsync(true))">Да</MudButton>
-                <MudButton Disabled="@(!CanSubmitPending)" OnClick="@(() => ConfirmAsync(false))">Нет</MudButton>
+                <ClayDialogActions OnConfirm="@(() => ConfirmAsync(true))" ConfirmText="Да" ConfirmDisabled="@(!CanSubmitPending)"
+                                   OnCancel="CancelAsync" CancelDisabled="@_busy">
+                    <Secondary>
+                        <ClayToolbarButton Options="_refuseMove" Disabled="@(!CanSubmitPending)" OnClick="@(() => ConfirmAsync(false))" />
+                    </Secondary>
+                </ClayDialogActions>
             }
             else
             {
-                <MudButton Color="Color.Primary" Disabled="@(!CanSubmitPending)" OnClick="ReviewAsync">Подтвердить</MudButton>
+                <ClayDialogActions OnConfirm="ReviewAsync" ConfirmText="Подтвердить" ConfirmDisabled="@(!CanSubmitPending)"
+                                   OnCancel="CancelAsync" CancelDisabled="@_busy" />
             }
-            <MudButton Disabled="@_busy" OnClick="CancelAsync">Отмена</MudButton>
         </DialogActions>
     </MudDialog>
+
+@code {
+    private readonly ClayToolbarButtonOptions _refuseMove = new() { Text = "Нет", Icon = Icons.Material.Filled.Block };
+}

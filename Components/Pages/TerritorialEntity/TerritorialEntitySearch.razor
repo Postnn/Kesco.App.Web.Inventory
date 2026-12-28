@@ -1,3 +1,4 @@
+@using Clayzor.Lib.Web.Controls.Components.Form
 @page "/TerritorialEntity/TerritorialEntity_search"
 @page "/TerritorialEntity/TerritorialEntity_search.aspx"
 @using Clayzor.Lib.Entities.TerritorialEntity
@@ -87,13 +88,17 @@
         </Details>
     </ClayTreePanel>
 }
-@if (ReturnMode == "2" && _treeOptions is not null)
-{
-    <span>Выбрано: @_checked.Count</span>
-    <MudButton Disabled="@(_returning || _changingSelection)" OnClick="ReturnMultipleAsync">Сохранить</MudButton>
-}
 @if (ReturnMode is "1" or "2")
 {
-    <MudButton Disabled="@(_returning || _changingSelection)" OnClick="CloseAsync">Отмена</MudButton>
+    <ClayDialogActions OnConfirm="ReturnMultipleAsync" ShowConfirm="@(ReturnMode == "2" && _treeOptions != null)"
+                       ConfirmDisabled="@(_returning || _changingSelection)" OnCancel="CloseAsync"
+                       CancelDisabled="@(_returning || _changingSelection)">
+        <Leading>
+            @if (ReturnMode == "2" && _treeOptions != null)
+            {
+                <span>Выбрано: @_checked.Count</span>
+            }
+        </Leading>
+    </ClayDialogActions>
 }
 </ClaySearchPage>
