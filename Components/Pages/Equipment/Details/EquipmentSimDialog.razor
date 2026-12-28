@@ -359,7 +359,7 @@
             ClearSecrets();
             _retryRequiresReopen |= _pendingRawRetry;
             _secretReady = false;
-            _loadError = ReportedByPanel(ex) ? string.Empty
+            _loadError = ReportedByPanel(ex) ? string.Empty : PermissionDenied(ex) ? "Недостаточно прав для чтения SIM."
                 : ex is UnauthorizedAccessException or InvalidOperationException and not EquipmentSimStorageException
                 ? ex.Message
                 : "Не удалось прочитать коды SIM. Повторите чтение; сохранение заблокировано.";
@@ -389,7 +389,7 @@
             if (!IsReadinessCurrent(version, equipmentId) || contractVersion != _contractVersion || contractId != ContractId)
                 return;
             _contractReadFailed = true;
-            _loadError = ReportedByPanel(ex) ? string.Empty : ex.Message;
+            _loadError = ReportedByPanel(ex) ? string.Empty : PermissionDenied(ex) ? "Недостаточно прав для чтения SIM." : ex.Message;
         }
     }
 
@@ -471,7 +471,7 @@
         catch (Exception ex) when (ex is UnauthorizedAccessException or Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
             if (Current())
-                _error = ReportedByPanel(ex) ? null : "Не удалось определить лицо персональных данных. Текущий выбор не изменён. Повторите попытку.";
+                _error = ReportedByPanel(ex) ? null : PermissionDenied(ex) ? "Недостаточно прав для проверки лица ПДн." : "Не удалось определить лицо персональных данных. Текущий выбор не изменён. Повторите попытку.";
             return;
         }
         if (Current())
@@ -505,7 +505,7 @@
             if (!IsAdvisoryCurrent(version, selectionRevision, equipmentId, contractId, personId))
                 return;
             if (ReportedByPanel(ex)) return;
-            _personalDataAdvisoryError = "Не удалось проверить соответствие лица ПДн. Выбор сохранён; это не отрицательный результат проверки.";
+            _personalDataAdvisoryError = PermissionDenied(ex) ? "Недостаточно прав для проверки лица ПДн." : "Не удалось проверить соответствие лица ПДн. Выбор сохранён; это не отрицательный результат проверки.";
             if (!Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(ex))
                 _personalDataAdvisoryError += " " + ex.Message;
         }

@@ -23,6 +23,11 @@ public abstract partial class EquipmentEditorDialogBase<TDraft> : ComponentBase,
         SqlServices.GetService(typeof(Clayzor.Lib.Web.Controls.ClayErrorService)) is Clayzor.Lib.Web.Controls.ClayErrorService panel &&
         (panel.IsCurrent(error) || error.InnerException != null && ReportedByPanel(error.InnerException));
 
+    /// <summary>Отказ в доступе, включая обёртку DALC.</summary>
+    protected static bool PermissionDenied(Exception error) =>
+        error is Microsoft.Data.SqlClient.SqlException sql && Clayzor.Lib.Web.Controls.ClayErrorService.IsPermissionDenied(sql) ||
+        error.InnerException != null && PermissionDenied(error.InnerException);
+
     private EquipmentEditorContext? _attachedContext;
     private bool _draftStateRestored;
     private string? _lastPublishedDraftState;

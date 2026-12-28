@@ -255,7 +255,8 @@
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
-            _error = ReportedByPanel(ex) ? null : ex.Message;
+            _error = ReportedByPanel(ex) ? null : PermissionDenied(ex) ? "Недостаточно прав для чтения сервера." :
+                Clayzor.Lib.Web.Controls.ClayErrorService.IsSqlFailure(ex) ? "Не удалось прочитать данные сервера." : ex.Message;
         }
         finally
         {
